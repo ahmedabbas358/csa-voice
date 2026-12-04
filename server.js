@@ -12,6 +12,8 @@ const D = require('./db');
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = process.env.HOST || '0.0.0.0';
 const PUBLIC_DIR = path.join(__dirname, 'public');
+const ADMIN_HTML_FILE = path.join(__dirname, 'views', 'admin.html');
+const ADMIN_HTML_FALLBACK = fs.existsSync(ADMIN_HTML_FILE) ? fs.readFileSync(ADMIN_HTML_FILE) : null;
 
 /* ------------------------- أدوات ------------------------- */
 function sendJSON(res, code, obj) {
@@ -788,13 +790,30 @@ const PRESIDENT_SECRET_PATH = process.env.ADMIN_PATH || '/csa-admin-panel';
 
 function serveStatic(req, res, pathname) {
   // حجب وإلغاء مسار /admin أو /admin.html تماماً وإعادتهما كـ 404
-  if (pathname === '/admin' || pathname === '/admin.html') {
+  if (pathname === '/admin' || pathname === '/admin.html' || pathname.startsWith('/views')) {
     res.writeHead(404, { 'Content-Type': 'text/html; charset=utf-8' });
     res.end('<h1>404 – الصفحة غير موجودة</h1>');
     return;
   }
+  if (pathname === PRESIDENT_SECRET_PATH) {
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    fs.readFile(ADMIN_HTML_FILE, (err, buf) => {
+      const content = !err ? buf : ADMIN_HTML_FALLBACK;
+      if (!content) {
+        res.writeHead(404, { 'Content-Type': 'text/html; charset=utf-8' });
+        res.end('<h1>404 – الصفحة غير موجودة</h1>');
+        return;
+      }
+      res.writeHead(200, {
+        'Content-Type': 'text/html; charset=utf-8',
+        'Cache-Control': 'no-store, no-cache, must-revalidate, max-age=0',
+        'X-Content-Type-Options': 'nosniff'
+      });
+      res.end(content);
+    });
+    return;
+  }
   let rel = pathname === '/' ? '/index.html' : pathname;
-  if (rel === PRESIDENT_SECRET_PATH) rel = '/admin.html';
   if (rel === '/manifest.json') rel = '/manifest.webmanifest';
   const filePath = path.join(PUBLIC_DIR, path.normalize(rel).replace(/^(\.\.[/\\])+/, ''));
   if (!filePath.startsWith(PUBLIC_DIR)) {

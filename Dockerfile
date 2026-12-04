@@ -15,6 +15,7 @@ WORKDIR /app
 COPY package.json ./
 COPY server.js db.js ./
 COPY public ./public
+COPY views ./views
 
 # إنشاء مجلد البيانات ومنح الصلاحيات
 RUN mkdir -p /app/data && chown -R node:node /app
