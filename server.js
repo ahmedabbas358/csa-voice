@@ -584,15 +584,20 @@ const adminRoutes = {
     const changed = [];
     for (const k of allowed) {
       if (b[k] === undefined) continue;
+      let nextVal;
       if (k === 'voting_deadline') {
         const raw = String(b[k] || '').trim();
         if (raw && isNaN(new Date(raw).getTime()))
           return sendJSON(res, 400, { error: 'موعد إغلاق التصويت غير صالح' });
-        D.setSetting(k, raw ? new Date(raw).toISOString() : '');
+        nextVal = raw ? new Date(raw).toISOString() : '';
       } else {
-        D.setSetting(k, b[k]);
+        nextVal = String(b[k]);
       }
-      changed.push(k);
+      const prevVal = D.getSetting(k);
+      if (nextVal !== prevVal) {
+        D.setSetting(k, nextVal);
+        changed.push(k);
+      }
     }
     if (changed.length)
       D.audit('المدير', 'settings_update', `تعديل الإعدادات: ${changed.join(', ')}`, req);

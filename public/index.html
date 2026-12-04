@@ -33,7 +33,7 @@
     caches.keys().then(k => { for (const c of k) caches.delete(c); });
   }
 </script>
-<link rel="stylesheet" href="/css/style.css?v=80">
+<link rel="stylesheet" href="/css/style.css?v=81">
 </head>
 <body>
 
@@ -510,6 +510,7 @@
           <label>الرقم الجامعي <em>*</em></label>
           <input class="input" name="university_id" id="nomId" placeholder="ST21XXXXX" maxlength="28" required style="direction:ltr;text-align:right">
           <span class="id-badge" id="nomIdBadge">الرقم الجامعي للطالب</span>
+          <div class="elig-pill" id="nomEligPill"></div>
         </div>
 
         <div class="field">
@@ -891,6 +892,7 @@
       <div class="modal-sec"><h5>الخبرات والتجارب القيادية السابقة</h5><p id="mExp"></p></div>
       <div class="modal-sec"><h5>الرؤية الانتخابية وبرنامج تطوير الجمعية</h5><p id="mAch"></p></div>
       <div class="modal-actions">
+        <button class="btn btn-ghost" id="modalCmpBtn">مقارنة</button>
         <button class="btn btn-ghost" id="modalShare">مشاركة</button>
         <button class="btn btn-ghost" id="modalClose2">إغلاق</button>
         <button class="btn btn-primary" id="modalVote">أصوّت لهذا المرشح الآن</button>
@@ -941,7 +943,7 @@
   </div>
 </div>
 
-<script src="/js/qr.js?v=80"></script>
-<script src="/js/app.js?v=80"></script>
+<script src="/js/qr.js?v=81"></script>
+<script src="/js/app.js?v=81"></script>
 </body>
 </html>

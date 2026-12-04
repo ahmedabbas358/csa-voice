@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/css/style.css?v=80">
+<link rel="stylesheet" href="/css/style.css?v=81">
 <style>
 /* ============================================================
    غرفة التحكم الرئاسية v3.0 — نظام التصميم التنفيذي المزدوج
@@ -382,6 +382,17 @@ tr:hover td { background: var(--bg-card-hover); }
   .set-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
+.admin-grid-deadline { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: end; }
+.admin-grid-banner { display: grid; grid-template-columns: 1fr 220px; gap: 12px; }
+.admin-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.admin-grid-1 { display: grid; grid-template-columns: 1fr; gap: 12px; }
+
+@media(max-width: 720px) {
+  .admin-grid-deadline,
+  .admin-grid-banner,
+  .admin-grid-2 { grid-template-columns: 1fr; }
+}
+
 @media(max-width: 640px) {
   .side {
     position: fixed; top: 0; inset-inline: 0; height: auto; min-height: 56px;
@@ -730,10 +741,10 @@ tr:hover td { background: var(--bg-card-hover); }
           <p style="color:var(--text-secondary);font-size:.86rem;margin-bottom:12px">
             عند الوصول إلى هذا الموعد يُغلق الاقتراع تلقائياً على مستوى الخادم وتتوقف استقبال الأصوات.
           </p>
-          <div class="form-grid" style="display:grid;grid-template-columns:1fr auto;gap:12px;align-items:end">
+          <div class="admin-grid-deadline">
             <div class="field"><label>التاريخ والوقت المحدد</label>
               <input class="input" type="datetime-local" id="set-deadline"></div>
-            <div style="display:flex;gap:8px">
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
               <button class="btn btn-primary" id="saveDeadline">حفظ الموعد</button>
               <button class="btn btn-ghost" id="clearDeadline">مسح</button>
             </div>
@@ -753,7 +764,7 @@ tr:hover td { background: var(--bg-card-hover); }
             <div class="switch"><div><b>تفعيل الشريط العاجل</b><span>إظهار الشريط الإعلاني في أعلى واجهة الموقع</span></div>
               <label class="tgl"><input type="checkbox" id="sw-banner-enabled"><i></i></label></div>
           </div>
-          <div class="form-grid" style="display:grid;grid-template-columns:1fr 220px;gap:12px">
+          <div class="admin-grid-banner">
             <div class="field"><label>نص التنبيه أو الإعلان العاجل</label>
               <input class="input" id="set-banner_text" placeholder="مثال: تنبيه رئاسي: متبقي ساعتان على إغلاق باب الاقتراع" maxlength="200"></div>
             <div class="field"><label>مستوى التنبيه</label>
@@ -784,7 +795,7 @@ tr:hover td { background: var(--bg-card-hover); }
           <p style="color:var(--text-secondary);font-size:.86rem;margin-bottom:12px">
             التحكم الكامل في النصوص الرسمية وبيان رئيس الجمعية وبيانات الصرح الأكاديمي.
           </p>
-          <div class="form-grid" style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+          <div class="admin-grid-2">
             <div class="field"><label>عنوان المنصة (في شريط المتصفح)</label><input class="input" id="set-election_title" maxlength="120"></div>
             <div class="field"><label>عنوان الهيرو الرئيسي</label><input class="input" id="set-hero_title" maxlength="90"></div>
             <div class="field" style="grid-column:1/-1"><label>نص الشرح والتعريف أسفل الهيرو</label><input class="input" id="set-hero_subtitle" maxlength="300"></div>
@@ -818,7 +829,7 @@ tr:hover td { background: var(--bg-card-hover); }
           <p style="color:var(--text-secondary);font-size:.86rem;margin-bottom:12px">
             تحديد الدفعات المصرح لها بالمشاركة والشروط الإلزامية لصحة الصوت (تُطبق مباشرة على الخادم والواجهة).
           </p>
-          <div class="form-grid" style="display:grid;grid-template-columns:1fr;gap:12px">
+          <div class="admin-grid-1">
             <div class="field">
               <label>الدفعات الأكاديمية المصرح لها بالاقتراع والترشح (مفصولة بفواصل)</label>
               <input class="input" id="set-allowed_batches" placeholder="مثال: ST20, ST21, ST22, ST23" maxlength="160">
@@ -842,7 +853,7 @@ tr:hover td { background: var(--bg-card-hover); }
           <p style="color:var(--text-secondary);font-size:.86rem;margin-bottom:12px">
             بيانات التواصل الرسمية المعتمدة لحل استفسارات الطلاب وتلقي البلاغات.
           </p>
-          <div class="form-grid" style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+          <div class="admin-grid-2">
             <div class="field"><label>رقم هاتف الواتساب الرسمي</label>
               <input class="input" id="set-support_whatsapp" placeholder="+249912345678" style="direction:ltr;text-align:right" maxlength="30"></div>
             <div class="field"><label>البريد الإلكتروني للجنة</label>
@@ -985,6 +996,6 @@ tr:hover td { background: var(--bg-card-hover); }
 
 <div id="toast-wrap"></div>
 
-<script src="/js/admin.js?v=80"></script>
+<script src="/js/admin.js?v=81"></script>
 </body>
 </html>

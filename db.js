@@ -767,17 +767,20 @@ function securityOverview(currentToken) {
     sessionsCount: sessions.length,
     sessions,
     currentSession: current || null,
-    trustProxy: process.env.TRUST_PROXY === '1',
-    https: process.env.HTTPS === '1'
+    trustProxy: Boolean(isServerless || process.env.TRUST_PROXY === '1'),
+    https: Boolean(isServerless || process.env.HTTPS === '1')
   };
 }
 
 /* ------------------------- IP ------------------------- */
 function clientIp(req) {
   if (!req) return '';
-  // لا نثق بـ X-Forwarded-For إلا عند تشغيل خلف وكيل معكوس موثوق
+  if (isServerless) {
+    const vFwd = req.headers['x-vercel-forwarded-for'] || req.headers['x-real-ip'] || req.headers['x-forwarded-for'];
+    if (vFwd) return String(vFwd).split(',')[0].trim();
+  }
   if (process.env.TRUST_PROXY === '1') {
-    const fwd = req.headers['x-forwarded-for'];
+    const fwd = req.headers['x-forwarded-for'] || req.headers['x-real-ip'];
     if (fwd) return String(fwd).split(',')[0].trim();
   }
   return (req.socket && req.socket.remoteAddress) || '';

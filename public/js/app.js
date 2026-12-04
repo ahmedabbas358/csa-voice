@@ -158,6 +158,9 @@ function handleScrollNav() {
   for (const s of secs) {
     if (s.getBoundingClientRect().top <= 160) cur = s.id;
   }
+  if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 24) {
+    cur = 'contact';
+  }
   navAnchors.forEach(a => a.classList.toggle('active', a.getAttribute('href') === '#' + cur));
   chipAnchors.forEach(a => a.classList.toggle('active', a.getAttribute('href') === '#' + cur));
   const map = {
@@ -358,24 +361,36 @@ async function loadConfig() {
       }
     }
 
-    // بوابة الاقتراع غير الإتلافية
-    const voteNotice = $('#voteLockedNotice');
-    const voteWizard = $('#voteWizard');
-    if (voteNotice && voteWizard && !getLocalVoted()) {
-      if (!CFG.voting_open) {
-        voteNotice.style.display = 'block';
-        voteWizard.style.display = 'none';
-      } else {
-        voteNotice.style.display = 'none';
-        voteWizard.style.display = '';
-      }
-    }
+    syncVoteGateState();
 
     loadResults();
     startCountdown(CFG.voting_deadline);
     checkVoteBtn();
   } catch (err) {
     console.warn('loadConfig fallback:', err);
+  }
+}
+
+function syncVoteGateState() {
+  const voteNotice = $('#voteLockedNotice');
+  const voteWizard = $('#voteWizard');
+  const voteSucc = $('#voteSuccessContainer');
+  const localVoted = getLocalVoted();
+  if (localVoted && localVoted.receipt) {
+    if (voteNotice) voteNotice.style.display = 'none';
+    if (voteWizard) voteWizard.style.display = 'none';
+    if (voteSucc) voteSucc.style.display = 'block';
+    return;
+  }
+  if (voteSucc) { voteSucc.style.display = 'none'; voteSucc.innerHTML = ''; }
+  if (voteNotice && voteWizard) {
+    if (CFG.voting_open === false) {
+      voteNotice.style.display = 'block';
+      voteWizard.style.display = 'none';
+    } else {
+      voteNotice.style.display = 'none';
+      voteWizard.style.display = '';
+    }
   }
 }
 
@@ -436,6 +451,10 @@ async function loadCandidates() {
     renderCandidateChips();
     renderCandidateGrid();
     renderPicks();
+    if (wizStep === 3 && !pickedCandidate()) {
+      goVoteStep(2);
+      toast('تم تحديث قائمة المرشحين، يرجى إعادة تأكيد اختيارك', 'ok');
+    }
 
     const deep = new URLSearchParams(location.search).get('c');
     if (deep) {
@@ -656,6 +675,10 @@ function openModal(id) {
   $('#mQual').textContent = c.qualifications || 'لم تُذكر مؤهلات تفصيلية';
   $('#mExp').textContent = c.experience || 'لم تُذكر خبرات سابقة';
   $('#mAch').textContent = c.achievements || 'لم تُذكر رؤية أو خطة عمل مسبقة';
+  const cmpBtn = $('#modalCmpBtn');
+  if (cmpBtn) {
+    cmpBtn.textContent = COMPARE_IDS.includes(c.id) ? '✓ في المقارنة' : '+ مقارنة';
+  }
   $('#candModal')?.classList.add('open');
   document.body.style.overflow = 'hidden';
 }
@@ -666,6 +689,13 @@ function closeModal() {
 $('#modalClose')?.addEventListener('click', closeModal);
 $('#modalClose2')?.addEventListener('click', closeModal);
 $('#candModal')?.addEventListener('click', e => { if (e.target.id === 'candModal') closeModal(); });
+$('#modalCmpBtn')?.addEventListener('click', () => {
+  if (!modalCandId) return;
+  toggleCompare(modalCandId);
+  if ($('#modalCmpBtn')) {
+    $('#modalCmpBtn').textContent = COMPARE_IDS.includes(modalCandId) ? '✓ في المقارنة' : '+ مقارنة';
+  }
+});
 $('#modalVote')?.addEventListener('click', () => {
   closeModal();
   if (modalCandId) selectAndJumpToVote(modalCandId);
@@ -782,10 +812,11 @@ function updateIdBadge(inputId, badgeId) {
   if (!input || !badge) return;
   const v = normId(input.value);
   if (input.value !== v) input.value = v;
+  const eligEl = inputId === 'voteId' ? $('#voteEligPill') : (inputId === 'nomId' ? $('#nomEligPill') : null);
   if (!v) {
     badge.textContent = `صيغة معتمدة: ${allowedBatchesList().join(' / ')}`;
     badge.className = 'id-badge';
-    if (inputId === 'voteId' && $('#voteEligPill')) $('#voteEligPill').className = 'elig-pill';
+    if (eligEl) eligEl.className = 'elig-pill';
   } else if (isValidId(v)) {
     const b = detectBatch(v);
     badge.textContent = `✓ رقم جامعي صالح (${b})`;
@@ -793,20 +824,59 @@ function updateIdBadge(inputId, badgeId) {
   } else {
     badge.textContent = `✗ يجب أن يبدأ الرقم بأحد الدفعات: ${allowedBatchesList().join(', ')}`;
     badge.className = 'id-badge bad';
+    if (eligEl) eligEl.className = 'elig-pill';
   }
 }
 
-function bindIdField(inputId, badgeId) {
+const _eligTimers = {};
+function scheduleEligCheck(inputId, pillId, mode) {
+  if (_eligTimers[inputId]) clearTimeout(_eligTimers[inputId]);
+  const v = normId($('#' + inputId)?.value || '');
+  const pill = $('#' + pillId);
+  if (!pill || v.length < 7 || !isValidId(v)) {
+    if (pill && v.length < 7) pill.className = 'elig-pill';
+    return;
+  }
+  _eligTimers[inputId] = setTimeout(async () => {
+    try {
+      const r = await api('/api/check-eligibility?id=' + encodeURIComponent(v));
+      if (normId($('#' + inputId)?.value || '') !== v) return;
+      if (!r.valid) {
+        pill.className = 'elig-pill warn';
+        pill.textContent = '✗ الرقم الجامعي خارج الدفعات المصرحة';
+      } else if (mode === 'vote') {
+        if (r.alreadyVoted) {
+          pill.className = 'elig-pill warn';
+          pill.textContent = '⛔ هذا الرقم الجامعي صوّت مسبقاً ولا يمكن تكرار الاقتراع.';
+        } else {
+          pill.className = 'elig-pill ok';
+          pill.textContent = `✓ طالب مؤهل للاقتراع (${r.batch})`;
+        }
+      } else if (mode === 'nom') {
+        if (r.hasNominated) {
+          pill.className = 'elig-pill warn';
+          pill.textContent = '⛔ يوجد ملف ترشح مسجّل بالفعل لهذا الرقم الجامعي.';
+        } else {
+          pill.className = 'elig-pill ok';
+          pill.textContent = `✓ رقم جامعي مؤهل لتقديم الترشح (${r.batch})`;
+        }
+      }
+    } catch {}
+  }, 450);
+}
+
+function bindIdField(inputId, badgeId, pillId, mode) {
   const input = $('#' + inputId);
   if (!input) return;
   input.addEventListener('input', () => {
     updateIdBadge(inputId, badgeId);
+    scheduleEligCheck(inputId, pillId, mode);
     checkVoteBtn();
   });
   updateIdBadge(inputId, badgeId);
 }
-bindIdField('nomId', 'nomIdBadge');
-bindIdField('voteId', 'voteIdBadge');
+bindIdField('nomId', 'nomIdBadge', 'nomEligPill', 'nom');
+bindIdField('voteId', 'voteIdBadge', 'voteEligPill', 'vote');
 
 /* قائمة اختيار المرشح داخل الخطوة 2 */
 function renderPicks() {
@@ -828,6 +898,7 @@ function renderPicks() {
         ${c.motto ? `<small>«${esc(c.motto)}»</small>` : ''}
       </div>
       <span class="pick-badge">${esc(c.batch)}${c.department ? ' · ' + esc(c.department) : ''}</span>
+      <button type="button" class="pick-info-btn" data-pickinfo="${c.id}" title="عرض الملف والرؤية">السيرة</button>
     </label>`;
   }).join('');
 
@@ -835,6 +906,11 @@ function renderPicks() {
     $$('#pickList .pick').forEach(x => x.classList.remove('sel'));
     p.classList.add('sel');
     checkVoteBtn();
+  }));
+  $$('#pickList [data-pickinfo]').forEach(btn => btn.addEventListener('click', e => {
+    e.preventDefault();
+    e.stopPropagation();
+    openModal(+btn.dataset.pickinfo);
   }));
 }
 
@@ -1452,18 +1528,25 @@ $('#trackMsgForm')?.addEventListener('submit', async e => {
 /* ============================================================
    الإقلاع وفحص الروابط العميقة والمزامنة الفورية
    ============================================================ */
-(function boot() {
+async function verifyLocalVoteIfPresent() {
   const priorVoted = getLocalVoted();
   if (priorVoted && priorVoted.receipt) {
-    fetch('/api/verify?code=' + encodeURIComponent(priorVoted.receipt))
-      .then(r => {
-        if (r.ok) renderVotedState(priorVoted);
-        else localStorage.removeItem('csa_voted_user');
-      })
-      .catch(() => {});
+    try {
+      const r = await fetch('/api/verify?code=' + encodeURIComponent(priorVoted.receipt));
+      if (r.ok) {
+        renderVotedState(priorVoted);
+      } else {
+        localStorage.removeItem('csa_voted_user');
+        syncVoteGateState();
+      }
+    } catch {}
   } else {
     localStorage.removeItem('csa_voted_user');
   }
+}
+
+(function boot() {
+  verifyLocalVoteIfPresent();
 
   loadConfig().then(() => {
     const urlVerify = new URLSearchParams(location.search).get('verify');
@@ -1480,23 +1563,25 @@ $('#trackMsgForm')?.addEventListener('submit', async e => {
   loadResults();
 })();
 
+function syncAllLive() {
+  verifyLocalVoteIfPresent();
+  loadConfig();
+  loadCandidates();
+  loadStats();
+  loadResults();
+}
+
 try {
   const bc = new BroadcastChannel('csa_channel');
   bc.onmessage = (e) => {
-    if (e.data && e.data.type === 'CONFIG_UPDATED') {
-      loadConfig(); loadCandidates(); loadStats(); loadResults();
-    }
+    if (e.data && e.data.type === 'CONFIG_UPDATED') syncAllLive();
   };
 } catch {}
 
 window.addEventListener('storage', (e) => {
-  if (e.key === 'csa_cfg_version') {
-    loadConfig(); loadCandidates(); loadStats(); loadResults();
-  }
+  if (e.key === 'csa_cfg_version') syncAllLive();
 });
 
-window.addEventListener('focus', () => { loadConfig(); loadCandidates(); loadStats(); loadResults(); });
-document.addEventListener('visibilitychange', () => {
-  if (!document.hidden) { loadConfig(); loadCandidates(); loadStats(); loadResults(); }
-});
+window.addEventListener('focus', syncAllLive);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) syncAllLive(); });
 setInterval(() => { if (!document.hidden) { loadConfig(); loadStats(); } }, 25000);

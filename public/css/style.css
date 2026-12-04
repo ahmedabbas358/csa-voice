@@ -819,6 +819,9 @@ svg { display: block; flex-shrink: 0; }
   grid-template-columns: repeat(4, 1fr);
   gap: 6px;
 }
+@media (max-width: 440px) {
+  .phase-stepper { grid-template-columns: repeat(2, 1fr); }
+}
 
 .phase-node {
   background: var(--bg-elevated);
@@ -1349,6 +1352,12 @@ section.alt {
   font-size: 11px; font-weight: 700; color: var(--text-secondary);
   background: var(--bg-card); border: 1px solid var(--border); padding: 4px 10px; border-radius: 8px;
 }
+.pick-info-btn {
+  padding: 5px 10px; border-radius: 8px; font-size: 11px; font-weight: 800;
+  background: var(--bg-card); color: var(--brand); border: 1px solid var(--brand-border);
+  cursor: pointer; flex-shrink: 0; transition: all .15s ease;
+}
+.pick-info-btn:hover { background: var(--brand); color: #FFFFFF; }
 .pick.sel { border-color: var(--brand); background: var(--brand-surface); }
 .pick.sel .radio { border-color: var(--brand); background: var(--brand); }
 .pick.sel .radio::after { content: ''; width: 8px; height: 8px; border-radius: 50%; background: #FFFFFF; }

@@ -916,7 +916,9 @@ $('#backupBtn').addEventListener('click', async () => {
 /* ============================================================
    الإعدادات والمزامنة التلقائية (Auto-Save + BroadcastChannel)
    ============================================================ */
+let isSettingsDirty = false;
 function markSettingsDirty(dirty = true) {
+  isSettingsDirty = !!dirty;
   const badge = $('#settingsSyncBadge');
   if (!badge) return;
   if (dirty) {
@@ -926,6 +928,13 @@ function markSettingsDirty(dirty = true) {
     badge.className = 'sync-badge in-sync';
     badge.textContent = '✓ جميع الإعدادات متزامنة ومطبقة';
   }
+}
+
+function deadlineToUtcIso(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return '';
+  const d = new Date(s);
+  return isNaN(d.getTime()) ? '' : d.toISOString();
 }
 
 function updateBannerPreview() {
@@ -1009,7 +1018,7 @@ function collectSettingsFormData() {
     nominations_open: $('#sw-nom') && $('#sw-nom').checked ? '1' : '0',
     results_public: $('#sw-res') && $('#sw-res').checked ? '1' : '0',
     auto_approve: $('#sw-auto') && $('#sw-auto').checked ? '1' : '0',
-    voting_deadline: $('#set-deadline') ? $('#set-deadline').value : '',
+    voting_deadline: $('#set-deadline') ? deadlineToUtcIso($('#set-deadline').value) : '',
     banner_enabled: $('#sw-banner-enabled') && $('#sw-banner-enabled').checked ? '1' : '0',
     banner_text: $('#set-banner_text') ? $('#set-banner_text').value : '',
     banner_level: $('#set-banner_level') ? $('#set-banner_level').value : 'info',
@@ -1037,6 +1046,7 @@ function triggerAutoSave() {
 }
 
 async function saveAllSettingsSilently() {
+  if (!isSettingsDirty) return;
   const body = collectSettingsFormData();
   try {
     const r = await api('/api/admin/settings', { method: 'PUT', body });
@@ -1048,7 +1058,18 @@ async function saveAllSettingsSilently() {
   }
 }
 
+const toggleMap = {
+  'sw-voting': 'voting_open',
+  'sw-nom': 'nominations_open',
+  'sw-res': 'results_public',
+  'sw-auto': 'auto_approve',
+  'sw-banner-enabled': 'banner_enabled',
+  'sw-require-reason': 'require_reason',
+  'sw-require-oath': 'require_oath'
+};
+
 $$('#p-settings input:not([type="password"]), #p-settings textarea, #p-settings select').forEach(input => {
+  if (toggleMap[input.id]) return; // المفاتيح التشغيلية لها معالج فوري مستقل يمنع التكرار
   input.addEventListener('input', () => {
     markSettingsDirty(true);
     updateBannerPreview();
@@ -1061,7 +1082,9 @@ $$('#p-settings input:not([type="password"]), #p-settings textarea, #p-settings 
     updateHeroPreview();
     triggerAutoSave();
   });
-  input.addEventListener('blur', () => { saveAllSettingsSilently(); });
+  input.addEventListener('blur', () => {
+    if (isSettingsDirty) saveAllSettingsSilently();
+  });
 });
 
 function notifyConfigUpdated() {
@@ -1110,16 +1133,19 @@ function renderDeadlineState(iso) {
 }
 $('#saveDeadline').addEventListener('click', async () => {
   const v = $('#set-deadline').value;
+  const iso = deadlineToUtcIso(v);
   try {
-    await api('/api/admin/settings', { method: 'PUT', body: { voting_deadline: v } });
+    if (autoSaveTimer) clearTimeout(autoSaveTimer);
+    await api('/api/admin/settings', { method: 'PUT', body: { voting_deadline: iso } });
     notifyConfigUpdated();
-    toast(v ? 'تم حفظ موعد إغلاق التصويت' : 'تم مسح الموعد', 'ok');
+    toast(iso ? 'تم حفظ موعد إغلاق التصويت' : 'تم مسح الموعد', 'ok');
     const me = await api('/api/admin/me');
     applySettings(me.settings);
   } catch (e) { toast(e.message, 'err'); }
 });
 $('#clearDeadline').addEventListener('click', async () => {
   try {
+    if (autoSaveTimer) clearTimeout(autoSaveTimer);
     await api('/api/admin/settings', { method: 'PUT', body: { voting_deadline: '' } });
     notifyConfigUpdated();
     toast('تم مسح موعد الإغلاق', 'ok');
@@ -1129,24 +1155,17 @@ $('#clearDeadline').addEventListener('click', async () => {
   } catch (e) { toast(e.message, 'err'); }
 });
 
-const toggleMap = {
-  'sw-voting': 'voting_open',
-  'sw-nom': 'nominations_open',
-  'sw-res': 'results_public',
-  'sw-auto': 'auto_approve',
-  'sw-banner-enabled': 'banner_enabled',
-  'sw-require-reason': 'require_reason',
-  'sw-require-oath': 'require_oath'
-};
 Object.keys(toggleMap).forEach(id => {
   const el = $('#' + id);
   if (el) {
     el.addEventListener('change', async e => {
+      if (autoSaveTimer) clearTimeout(autoSaveTimer);
       try {
         const r = await api('/api/admin/settings', { method: 'PUT', body: { [toggleMap[id]]: e.target.checked ? '1' : '0' } });
         notifyConfigUpdated();
         toast('تم تحديث الإعداد وتطبيقه بنجاح', 'ok');
         updateBannerPreview();
+        markSettingsDirty(false);
         if (r.settings) renderCmdStrip(r.settings);
       } catch (ex) { toast(ex.message, 'err'); e.target.checked = !e.target.checked; }
     });
