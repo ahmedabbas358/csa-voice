@@ -107,9 +107,18 @@ db.exec(`
   if (!voteCols.includes('receipt')) {
     db.exec(`ALTER TABLE votes ADD COLUMN receipt TEXT NOT NULL DEFAULT ''`);
   }
+  // عمود الشعار الانتخابي للمرشح
+  const candCols = db.prepare(`PRAGMA table_info(candidates)`).all().map((c) => c.name);
+  if (!candCols.includes('motto')) {
+    db.exec(`ALTER TABLE candidates ADD COLUMN motto TEXT NOT NULL DEFAULT ''`);
+  }
   // عمود سبب التصويت (معيار الكفاءة والأمانة)
   if (!voteCols.includes('reason')) {
     db.exec(`ALTER TABLE votes ADD COLUMN reason TEXT NOT NULL DEFAULT ''`);
+  }
+  // عمود التوقيع الرقمي الموثق للإيصال (HMAC-SHA256)
+  if (!voteCols.includes('sig')) {
+    db.exec(`ALTER TABLE votes ADD COLUMN sig TEXT NOT NULL DEFAULT ''`);
   }
 })();
 
@@ -315,14 +324,15 @@ function normalizeId(raw) {
 function validId(raw) {
   const id = normalizeId(raw);
   if (!id || id.length < 5 || id.length > 28) return false;
+  if (!/^[A-Z0-9_\-\.]{5,28}$/i.test(id)) return false;
   const batches = getAllowedBatches();
-  if (batches.length === 0) return /^[A-Z0-9_\-\.]{5,28}$/i.test(id);
+  if (batches.length === 0) return true;
   // يجب أن يبدأ بمعرّف إحدى الدفعات المصرح لها
   return batches.some(b => id.startsWith(b));
 }
 function batchOf(raw) {
   const id = normalizeId(raw);
-  const batches = getAllowedBatches();
+  const batches = getAllowedBatches().slice().sort((a, b) => b.length - a.length);
   for (const b of batches) {
     if (id.startsWith(b)) return b;
   }
@@ -419,23 +429,27 @@ function audit(actor, action, detail, req) {
 }
 
 /* ------------------------- المرشحون ------------------------- */
-function addCandidate(data, req) {
+function addCandidate(data, req, forceStatus) {
   const id = normalizeId(data.university_id);
+  const status = (forceStatus && ['pending', 'approved', 'rejected'].includes(forceStatus))
+    ? forceStatus
+    : (getSetting('auto_approve') === '1' ? 'approved' : 'pending');
   const res = db.prepare(
     `INSERT INTO candidates
-      (name, university_id, batch, whatsapp, department, qualifications,
+      (name, university_id, batch, whatsapp, department, motto, qualifications,
        experience, achievements, status, ip, user_agent, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   ).run(
     cleanText(data.name, 80),
     id,
     batchOf(id),
     normalizePhone(data.whatsapp),
     cleanText(data.department, 80),
+    cleanText(data.motto, 140),
     cleanText(data.qualifications, 4000),
     cleanText(data.experience, 4000),
     cleanText(data.achievements, 4000),
-    getSetting('auto_approve') === '1' ? 'approved' : 'pending',
+    status,
     clientIp(req),
     cleanText((req && req.headers['user-agent']) || '', 400),
     now(),
@@ -450,19 +464,21 @@ function getCandidateByIdNumber(uid) {
   return db.prepare('SELECT * FROM candidates WHERE university_id = ?').get(normalizeId(uid));
 }
 function listCandidates(status) {
+  const selectSql = `SELECT c.*, (SELECT COUNT(*) FROM votes v WHERE v.candidate_id = c.id) AS vote_count FROM candidates c`;
   let rows;
   if (status && status !== 'all') {
-    rows = db.prepare('SELECT * FROM candidates WHERE status = ? ORDER BY created_at DESC').all(status);
+    rows = db.prepare(`${selectSql} WHERE c.status = ? ORDER BY c.created_at DESC`).all(status);
   } else {
-    rows = db.prepare('SELECT * FROM candidates ORDER BY created_at DESC').all();
+    rows = db.prepare(`${selectSql} ORDER BY c.created_at DESC`).all();
   }
   return rows.map((c) => ({
     ...c,
+    vote_count: Number(c.vote_count || 0),
     device: parseDeviceInfo(c.user_agent)
   }));
 }
 function updateCandidate(id, fields) {
-  const allowed = ['name', 'whatsapp', 'department', 'qualifications', 'experience', 'achievements', 'status'];
+  const allowed = ['name', 'whatsapp', 'department', 'motto', 'qualifications', 'experience', 'achievements', 'status'];
   const sets = [];
   const vals = [];
   for (const k of allowed) {
@@ -497,14 +513,31 @@ function makeReceipt() {
   for (let i = 0; i < 8; i++) s += RECEIPT_ALPHABET[bytes[i] % RECEIPT_ALPHABET.length];
   return `IUA-${s.slice(0, 4)}-${s.slice(4)}`;
 }
+function signReceipt(receipt, uid, candId, createdAt) {
+  const secret = getSetting('secret') || SESSION_SIGN_SECRET;
+  const mac = crypto
+    .createHmac('sha256', secret)
+    .update(`${receipt}|${uid}|${candId}|${createdAt}`)
+    .digest('hex')
+    .slice(0, 16)
+    .toUpperCase();
+  return `${mac.slice(0, 4)}-${mac.slice(4, 8)}-${mac.slice(8, 12)}-${mac.slice(12, 16)}`;
+}
+function verifyReceiptSignature(vote) {
+  if (!vote || !vote.sig) return true; // دعم الأصوات المسجلة قبل التحديث
+  const expected = signReceipt(vote.receipt, vote.university_id, vote.candidate_id, vote.created_at);
+  return vote.sig === expected;
+}
 
 function addVote(data, req) {
   const uid = normalizeId(data.university_id);
   const receipt = makeReceipt();
+  const createdAt = now();
+  const sig = signReceipt(receipt, uid, Number(data.candidate_id), createdAt);
   const res = db.prepare(
     `INSERT INTO votes
-      (candidate_id, voter_name, university_id, batch, reason, receipt, ip, user_agent, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      (candidate_id, voter_name, university_id, batch, reason, receipt, sig, ip, user_agent, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   ).run(
     Number(data.candidate_id),
     cleanText(data.voter_name, 80),
@@ -512,19 +545,32 @@ function addVote(data, req) {
     batchOf(uid),
     cleanText(data.reason, 1500),
     receipt,
+    sig,
     clientIp(req),
     cleanText((req && req.headers['user-agent']) || '', 400),
-    now()
+    createdAt
   );
-  return { id: Number(res.lastInsertRowid), receipt };
+  return { id: Number(res.lastInsertRowid), receipt, sig, createdAt };
 }
 function hasVoted(uid) {
   return !!db.prepare('SELECT id FROM votes WHERE university_id = ?').get(normalizeId(uid));
 }
+function checkVoterEligibility(uidRaw) {
+  const uid = normalizeId(uidRaw);
+  const valid = validId(uid);
+  const batch = valid ? batchOf(uid) : '';
+  return {
+    normalized: uid,
+    valid,
+    batch,
+    alreadyVoted: valid ? hasVoted(uid) : false,
+    hasNominated: valid ? !!getCandidateByIdNumber(uid) : false
+  };
+}
 function getVoteByReceipt(receipt) {
   const norm = String(receipt || '').trim().toUpperCase();
   return db.prepare(`
-    SELECT v.*, c.name AS candidate_name
+    SELECT v.*, c.name AS candidate_name, c.batch AS candidate_batch, c.department AS candidate_department
     FROM votes v
     LEFT JOIN candidates c ON v.candidate_id = c.id
     WHERE UPPER(v.receipt) = ?
@@ -661,15 +707,32 @@ function listAudit(limit) {
 function stats() {
   const q = (sql) => Number(db.prepare(sql).get().n);
   const dayAgo = new Date(Date.now() - 86400000).toISOString();
+  const batchCountsRows = db.prepare('SELECT batch, COUNT(*) AS n FROM votes GROUP BY batch ORDER BY batch').all();
+  const byBatchMap = {};
+  for (const b of getAllowedBatches()) byBatchMap[b] = 0;
+  for (const r of batchCountsRows) byBatchMap[r.batch] = Number(r.n);
+  const byBatch = Object.entries(byBatchMap).map(([batch, votes]) => ({ batch, votes }));
+
+  const allUas = db.prepare('SELECT user_agent FROM votes').all();
+  let mobileVotes = 0;
+  let desktopVotes = 0;
+  for (const row of allUas) {
+    if (parseDeviceInfo(row.user_agent).isMobile) mobileVotes++;
+    else desktopVotes++;
+  }
+
   return {
     candidatesTotal: q('SELECT COUNT(*) AS n FROM candidates'),
     candidatesPending: q(`SELECT COUNT(*) AS n FROM candidates WHERE status='pending'`),
     candidatesApproved: q(`SELECT COUNT(*) AS n FROM candidates WHERE status='approved'`),
     candidatesRejected: q(`SELECT COUNT(*) AS n FROM candidates WHERE status='rejected'`),
     votesTotal: q('SELECT COUNT(*) AS n FROM votes'),
-    votesST20: q(`SELECT COUNT(*) AS n FROM votes WHERE batch='ST20'`),
-    votesST21: q(`SELECT COUNT(*) AS n FROM votes WHERE batch='ST21'`),
-    votesST22: q(`SELECT COUNT(*) AS n FROM votes WHERE batch='ST22'`),
+    votesST20: byBatchMap.ST20 || 0,
+    votesST21: byBatchMap.ST21 || 0,
+    votesST22: byBatchMap.ST22 || 0,
+    votesST23: byBatchMap.ST23 || 0,
+    byBatch,
+    deviceBreakdown: { mobile: mobileVotes, desktop: desktopVotes },
     votesLast24h: Number(
       db.prepare('SELECT COUNT(*) AS n FROM votes WHERE created_at >= ?').get(dayAgo).n
     ),
@@ -731,7 +794,7 @@ module.exports = {
   audit, clientIp, parseDeviceInfo,
   addCandidate, getCandidate, getCandidateByIdNumber, listCandidates,
   updateCandidate, deleteCandidate, candidateVoteCount,
-  addVote, hasVoted, getVote, getVoteByReceipt, listVotes, deleteVote, clearVotes, resultsAggregate, publicStats,
+  addVote, hasVoted, checkVoterEligibility, getVote, getVoteByReceipt, verifyReceiptSignature, listVotes, deleteVote, clearVotes, resultsAggregate, publicStats,
   addMessage, getMessageByRef, listMessages, updateMessage, deleteMessage,
   listAudit, stats, securityOverview
 };

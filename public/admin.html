@@ -1,34 +1,38 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl">
+<html lang="ar" dir="rtl" data-theme="dark">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>غرفة التحكم | جمعية الحاسوب IUA</title>
-<meta name="theme-color" content="#061713">
+<title>غرفة التحكم الرئاسية | جمعية الحاسوب IUA</title>
+<meta name="theme-color" content="#070B0A">
 <meta name="robots" content="noindex,nofollow">
 <link rel="icon" type="image/png" href="/favicon.png">
-<link rel="stylesheet" href="/css/style.css?v=72">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/style.css?v=80">
 <style>
 /* ============================================================
-   غرفة التحكم الرئاسية — نظام التصميم المطور (Dual Theme Native)
+   غرفة التحكم الرئاسية v3.0 — نظام التصميم التنفيذي المزدوج
    ============================================================ */
 :root {
-  --admin-side-bg: linear-gradient(180deg, #071511 0%, #0B221B 100%);
-  --admin-side-text: #9EBEB4;
+  --admin-side-bg: linear-gradient(180deg, #06130F 0%, #0A201A 100%);
+  --admin-side-text: #A3C4BA;
 }
 [data-theme="light"] {
-  --admin-side-bg: linear-gradient(180deg, #0A241D 0%, #061713 100%);
-  --admin-side-text: #A8C8BE;
+  --admin-side-bg: linear-gradient(180deg, #06211A 0%, #0A2E24 100%);
+  --admin-side-text: #B4D3C9;
 }
 
 body {
   background: var(--bg);
   color: var(--text);
-  font-family: 'Tajawal', system-ui, sans-serif;
+  font-family: 'Cairo', 'TajawalLocal', Tajawal, system-ui, sans-serif;
   margin: 0;
   padding: 0;
 }
 
+/* بوابة تسجيل الدخول الرئاسية */
 .login-veil {
   position: fixed;
   inset: 0;
@@ -37,60 +41,51 @@ body {
   place-items: center;
   padding: 18px;
   background: var(--bg);
+  background-image:
+    radial-gradient(circle at 20% 20%, rgba(16, 185, 129, 0.14), transparent 50%),
+    radial-gradient(circle at 80% 80%, rgba(245, 158, 11, 0.08), transparent 50%);
 }
 .login-veil.hide { display: none; }
 .login-box {
   background: var(--bg-card);
   border: 1px solid var(--border);
-  border-radius: 28px;
-  padding: 36px 30px;
-  width: min(420px, 92%);
+  border-radius: 26px;
+  padding: 36px 28px;
+  width: min(420px, 94%);
   text-align: center;
   box-shadow: var(--shadow-lg);
-  animation: min .4s cubic-bezier(.2, 1.3, .4, 1);
+  animation: min .35s var(--ease);
 }
 .login-box img {
-  width: 76px;
-  height: 76px;
+  width: 78px;
+  height: 78px;
   object-fit: contain;
   margin: 0 auto 14px;
   border-radius: 50%;
   background: var(--bg-elevated);
   border: 2px solid var(--brand);
-  padding: 6px;
+  padding: 5px;
 }
-.login-box h2 {
-  font-size: 1.35rem;
-  font-weight: 900;
-  color: var(--text);
-  margin-bottom: 4px;
+.login-box h2 { font-size: 1.35rem; font-weight: 900; color: var(--text); margin-bottom: 4px; }
+.login-box p { color: var(--text-secondary); font-size: .86rem; margin-bottom: 22px; }
+.login-box .field { text-align: right; margin-bottom: 14px; }
+.pw-wrap { position: relative; display: flex; align-items: center; }
+.pw-wrap input { padding-left: 42px; }
+.pw-eye {
+  position: absolute;
+  left: 10px;
+  background: none;
+  border: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  padding: 4px 6px;
+  font-size: .85rem;
 }
-.login-box p {
-  color: var(--text-secondary);
-  font-size: .88rem;
-  margin-bottom: 22px;
-}
-.login-box .field {
-  text-align: right;
-  margin-bottom: 14px;
-}
-.login-box .btn { margin-top: 6px; }
-.err-line {
-  color: var(--danger);
-  font-size: .84rem;
-  font-weight: 800;
-  min-height: 20px;
-}
+.pw-eye:hover { color: var(--brand); }
+.err-line { color: var(--danger); font-size: .84rem; font-weight: 800; min-height: 20px; margin-bottom: 6px; }
 
-.admin-wrap {
-  display: none;
-  min-height: 100vh;
-  background: var(--bg);
-}
-.admin-wrap.on {
-  display: flex;
-  flex-direction: column;
-}
+.admin-wrap { display: none; min-height: 100vh; background: var(--bg); }
+.admin-wrap.on { display: flex; flex-direction: column; }
 
 /* القائمة الجانبية الرئاسية */
 .side {
@@ -99,11 +94,11 @@ body {
   padding: 16px 14px;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
   position: sticky;
   top: 0;
   z-index: 150;
-  box-shadow: 2px 0 16px rgba(0, 0, 0, 0.25);
+  box-shadow: 2px 0 18px rgba(0, 0, 0, 0.25);
 }
 .side .brand {
   color: #fff;
@@ -115,531 +110,292 @@ body {
   text-decoration: none;
 }
 .side .brand img {
-  width: 40px;
-  height: 40px;
-  object-fit: contain;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.1);
-  padding: 2px;
-  border: 1.5px solid var(--brand);
+  width: 40px; height: 40px; object-fit: contain; border-radius: 50%;
+  background: rgba(255, 255, 255, 0.1); padding: 2px; border: 1.5px solid var(--brand);
 }
-.side .brand span {
-  font-weight: 900;
-  font-size: .95rem;
-  line-height: 1.3;
-}
-.side .brand small {
-  display: block;
-  font-size: .7rem;
-  color: #8EBAAE;
-  font-weight: 700;
-  letter-spacing: .5px;
-}
+.side .brand span { font-weight: 900; font-size: .95rem; line-height: 1.3; }
+.side .brand small { display: block; font-size: .7rem; color: #8EBAAE; font-weight: 700; letter-spacing: .5px; }
 .side a.nav-i {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 11px 14px;
-  border-radius: 12px;
-  font-size: .88rem;
-  font-weight: 700;
-  transition: all .2s ease;
-  cursor: pointer;
-  color: var(--admin-side-text);
-  user-select: none;
+  display: flex; align-items: center; gap: 10px; padding: 10px 14px;
+  border-radius: 12px; font-size: .86rem; font-weight: 700; transition: all .18s ease;
+  cursor: pointer; color: var(--admin-side-text); user-select: none;
 }
-.side a.nav-i:hover {
-  background: rgba(255, 255, 255, 0.08);
-  color: #fff;
-}
+.side a.nav-i:hover { background: rgba(255, 255, 255, 0.08); color: #fff; }
 .side a.nav-i.on {
-  background: var(--brand-gradient);
-  color: #fff;
+  background: var(--brand-gradient); color: #fff;
   box-shadow: 0 4px 14px rgba(16, 185, 129, 0.35);
 }
 .side a.nav-i .badge {
-  margin-inline-start: auto;
-  background: #F59E0B;
-  color: #1F1300;
-  font-size: .68rem;
-  padding: 2px 8px;
-  border-radius: 99px;
-  font-weight: 900;
+  margin-inline-start: auto; background: #F59E0B; color: #1F1300;
+  font-size: .68rem; padding: 2px 8px; border-radius: 99px; font-weight: 900;
 }
-.side .out {
-  margin-top: auto;
-  border-top: 1px solid rgba(255, 255, 255, 0.1);
-  padding-top: 12px;
-}
+.side .out { margin-top: auto; border-top: 1px solid rgba(255, 255, 255, 0.1); padding-top: 12px; }
 
 /* المنطقة الرئيسية */
-.main {
-  padding: 24px 20px 90px;
-  min-width: 0;
-  flex: 1;
-  overflow-y: auto;
-}
+.main { padding: 24px 20px 90px; min-width: 0; flex: 1; overflow-y: auto; }
 
 .topbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 14px;
-  flex-wrap: wrap;
-  margin-bottom: 24px;
-  padding-bottom: 16px;
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 14px; flex-wrap: wrap; margin-bottom: 22px; padding-bottom: 16px;
   border-bottom: 1px solid var(--border);
 }
-.topbar h1 {
-  font-size: 1.45rem;
-  font-weight: 900;
-  color: var(--text);
-  margin: 0 0 4px;
-}
-.topbar p {
-  color: var(--text-secondary);
-  font-size: .86rem;
-  margin: 0;
-}
-.topbar .row-acts {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-}
+.topbar h1 { font-size: 1.45rem; font-weight: 900; color: var(--text); margin: 0 0 4px; }
+.topbar p { color: var(--text-secondary); font-size: .86rem; margin: 0; }
+.topbar .row-acts { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 
-/* بطاقات المؤشرات والإحصاءات KPI */
-.cards {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-  gap: 14px;
-  margin-bottom: 20px;
+.topbar-tool-btn {
+  display: inline-flex; align-items: center; gap: 7px; padding: 8px 15px;
+  border-radius: 11px; background: var(--bg-card); border: 1px solid var(--border);
+  color: var(--text); font-size: .82rem; font-weight: 700; text-decoration: none;
+  cursor: pointer; transition: all .18s ease;
 }
+.topbar-tool-btn:hover { border-color: var(--brand); color: var(--brand); background: var(--brand-surface); }
+
+/* شريط الحالة السريع في نظرة عامة */
+.cmd-strip {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  background: var(--bg-card); border: 1px solid var(--border);
+  border-radius: 16px; padding: 12px 16px; margin-bottom: 18px;
+}
+.cmd-pill {
+  display: inline-flex; align-items: center; gap: 7px;
+  padding: 6px 12px; border-radius: 99px; font-size: .78rem; font-weight: 800;
+  background: var(--bg-elevated); border: 1px solid var(--border); color: var(--text-secondary);
+  cursor: pointer; transition: all .16s ease;
+}
+.cmd-pill:hover { border-color: var(--brand-border); }
+.cmd-pill.live { background: var(--brand-surface); border-color: var(--brand-border); color: var(--brand); }
+.cmd-pill.warn { background: var(--gold-surface); border-color: var(--gold-border); color: var(--gold); }
+
+/* بطاقات المؤشرات KPI */
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(155px, 1fr)); gap: 12px; margin-bottom: 18px; }
 .kpi {
-  background: var(--bg-card);
-  border: 1px solid var(--border);
-  border-radius: 20px;
-  padding: 18px;
-  position: relative;
-  overflow: hidden;
-  box-shadow: var(--shadow-sm);
+  background: var(--bg-card); border: 1px solid var(--border); border-radius: 18px;
+  padding: 16px; position: relative; overflow: hidden; box-shadow: var(--shadow-sm);
   transition: transform .2s ease;
 }
-.kpi:hover {
-  transform: translateY(-2px);
-}
+.kpi:hover { transform: translateY(-2px); }
 .kpi::after {
-  content: "";
-  position: absolute;
-  inset-inline-start: 0;
-  top: 0;
-  bottom: 0;
-  width: 4px;
-  background: var(--brand);
+  content: ""; position: absolute; inset-inline-start: 0; top: 0; bottom: 0;
+  width: 4px; background: var(--brand);
 }
-.kpi b {
-  display: block;
-  font-size: 1.85rem;
-  font-weight: 900;
-  line-height: 1.25;
-  color: var(--text);
-  margin-bottom: 2px;
-}
-.kpi span {
-  font-size: .82rem;
-  color: var(--text-secondary);
-  font-weight: 600;
-}
-.kpi.warn::after {
-  background: linear-gradient(180deg, #F59E0B, #D97706);
-}
+.kpi b { display: block; font-size: 1.75rem; font-weight: 900; line-height: 1.25; color: var(--text); margin-bottom: 2px; }
+.kpi span { font-size: .8rem; color: var(--text-secondary); font-weight: 700; }
+.kpi.warn::after { background: linear-gradient(180deg, #F59E0B, #D97706); }
 
-/* الحاويات واللوحات */
+.analytics-grid {
+  display: grid; grid-template-columns: 1.2fr 0.8fr; gap: 16px; margin-bottom: 20px;
+}
+@media (max-width: 820px) { .analytics-grid { grid-template-columns: 1fr; } }
+
+/* الحاويات */
 .panel {
-  background: var(--bg-card);
-  border: 1px solid var(--border);
-  border-radius: 22px;
-  padding: 22px;
-  margin-bottom: 20px;
-  box-shadow: var(--shadow-sm);
+  background: var(--bg-card); border: 1px solid var(--border); border-radius: 20px;
+  padding: 20px; margin-bottom: 18px; box-shadow: var(--shadow-sm);
 }
 .panel h3 {
-  font-size: 1.05rem;
-  font-weight: 900;
-  color: var(--text);
-  margin-bottom: 16px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
+  font-size: 1.02rem; font-weight: 900; color: var(--text); margin-bottom: 14px;
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
 }
-.panel h3 .sp {
-  margin-inline-start: auto;
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
+.panel h3 .sp { margin-inline-start: auto; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+
+.filter-toolbar {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px;
 }
+.filter-toolbar .search-box { flex: 1; min-width: 210px; }
+
+.tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+.tabs button {
+  padding: 6px 14px; border-radius: 99px; border: 1px solid var(--border);
+  background: var(--bg-elevated); cursor: pointer; font-weight: 700; font-size: .8rem;
+  color: var(--text-secondary); transition: all .16s ease;
+}
+.tabs button:hover { border-color: var(--brand-border); color: var(--brand); }
+.tabs button.on { background: var(--brand); color: #FFFFFF; border-color: var(--brand); }
 
 /* الجداول */
 .tbl-scroll {
-  overflow-x: auto;
-  border: 1px solid var(--border);
-  border-radius: 16px;
-  overflow-y: hidden;
-  background: var(--bg-card);
+  overflow-x: auto; border: 1px solid var(--border); border-radius: 14px;
+  overflow-y: hidden; background: var(--bg-card);
 }
-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: .88rem;
-}
+table { width: 100%; border-collapse: collapse; font-size: .86rem; }
 th {
-  text-align: right;
-  padding: 12px 14px;
-  background: var(--bg-elevated);
-  color: var(--text-secondary);
-  font-weight: 800;
-  font-size: .78rem;
-  white-space: nowrap;
-  border-bottom: 1px solid var(--border);
+  text-align: right; padding: 11px 13px; background: var(--bg-elevated);
+  color: var(--text-secondary); font-weight: 800; font-size: .76rem;
+  white-space: nowrap; border-bottom: 1px solid var(--border);
 }
-td {
-  padding: 12px 14px;
-  border-bottom: 1px solid var(--border);
-  vertical-align: top;
-  color: var(--text);
-}
-tr:hover td {
-  background: var(--bg-card-hover);
-}
+td { padding: 11px 13px; border-bottom: 1px solid var(--border); vertical-align: top; color: var(--text); }
+tr:hover td { background: var(--bg-card-hover); }
 
 /* الشارات والوسوم */
 .tag {
-  display: inline-block;
-  padding: 4px 12px;
-  border-radius: 99px;
-  font-size: .74rem;
-  font-weight: 900;
-  white-space: nowrap;
+  display: inline-block; padding: 3px 10px; border-radius: 99px;
+  font-size: .72rem; font-weight: 900; white-space: nowrap;
 }
 .tag.ok { background: var(--brand-surface); color: var(--brand); border: 1px solid var(--brand-border); }
 .tag.pend { background: var(--gold-surface); color: var(--gold); border: 1px solid var(--gold-border); }
 .tag.rej { background: var(--danger-surface); color: var(--danger); border: 1px solid rgba(239, 68, 68, 0.3); }
-.tag.blue { background: rgba(59, 130, 246, 0.12); color: #3B82F6; border: 1px solid rgba(59, 130, 246, 0.3); }
+.tag.blue { background: var(--info-surface); color: var(--info); border: 1px solid rgba(59, 130, 246, 0.3); }
 
-.mini { font-size: .76rem; color: var(--text-muted); display: block; }
+.mini { font-size: .76rem; color: var(--text-secondary); display: block; }
 .mono { font-family: ui-monospace, Consolas, monospace; font-size: .78rem; direction: ltr; text-align: left; display: block; }
 
-.row-acts { display: flex; gap: 8px; flex-wrap: wrap; }
+.row-acts { display: flex; gap: 6px; flex-wrap: wrap; }
 .row-acts button, .row-acts a {
-  padding: 6px 14px;
-  border-radius: 10px;
-  border: 1px solid var(--border);
-  background: var(--bg-elevated);
-  cursor: pointer;
-  font-size: .8rem;
-  font-weight: 700;
-  color: var(--text);
-  text-decoration: none;
-  transition: all .15s ease;
+  padding: 6px 12px; border-radius: 9px; border: 1px solid var(--border);
+  background: var(--bg-elevated); cursor: pointer; font-size: .78rem; font-weight: 700;
+  color: var(--text); text-decoration: none; transition: all .15s ease;
 }
-.row-acts button:hover, .row-acts a:hover {
-  border-color: var(--brand);
-  color: var(--brand);
-  background: var(--brand-surface);
-}
-.row-acts button.danger:hover {
-  border-color: var(--danger);
-  color: var(--danger);
-  background: var(--danger-surface);
-}
+.row-acts button:hover, .row-acts a:hover { border-color: var(--brand); color: var(--brand); background: var(--brand-surface); }
+.row-acts button.danger:hover { border-color: var(--danger); color: var(--danger); background: var(--danger-surface); }
 
-/* المفاتيح والتبديل (Toggle Switches) */
-.set-grid { display: grid; gap: 14px; }
+/* المفاتيح والتبديل */
+.set-grid { display: grid; gap: 12px; }
 .switch {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  background: var(--bg-elevated);
-  border: 1px solid var(--border);
-  border-radius: 16px;
-  padding: 14px 18px;
-  transition: border-color .2s ease;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  background: var(--bg-elevated); border: 1px solid var(--border); border-radius: 15px;
+  padding: 14px 16px; transition: border-color .2s ease;
 }
 .switch:hover { border-color: var(--brand-border); }
-.switch b { font-size: .92rem; color: var(--text); display: block; margin-bottom: 2px; }
+.switch.featured {
+  background: var(--brand-surface); border-color: var(--brand-border);
+}
+.switch b { font-size: .9rem; color: var(--text); display: block; margin-bottom: 2px; }
 .switch span { font-size: .78rem; color: var(--text-secondary); line-height: 1.4; }
 .tgl { position: relative; width: 48px; height: 26px; flex-shrink: 0; }
 .tgl input { opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; position: absolute; z-index: 2; }
 .tgl i { position: absolute; inset: 0; background: var(--border); border-radius: 99px; transition: .25s ease; pointer-events: none; }
 .tgl i::after {
-  content: "";
-  position: absolute;
-  top: 3px;
-  inset-inline-end: 3px;
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  background: #fff;
-  transition: .25s cubic-bezier(0.16, 1, 0.3, 1);
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+  content: ""; position: absolute; top: 3px; inset-inline-end: 3px;
+  width: 20px; height: 20px; border-radius: 50%; background: #fff;
+  transition: .25s cubic-bezier(0.16, 1, 0.3, 1); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
 }
 .tgl input:checked + i { background: var(--brand); }
 .tgl input:checked + i::after { transform: translateX(-22px); }
-[dir="rtl"] .tgl input:checked + i::after { transform: translateX(-22px); }
 
 /* سجل التدقيق */
 .audit-i {
-  display: flex;
-  gap: 12px;
-  padding: 12px 6px;
-  border-bottom: 1px solid var(--divider);
-  font-size: .86rem;
-  flex-wrap: wrap;
-  align-items: center;
+  display: flex; gap: 12px; padding: 11px 6px; border-bottom: 1px solid var(--divider);
+  font-size: .85rem; flex-wrap: wrap; align-items: center;
 }
 .audit-i .t { color: var(--text-muted); font-size: .74rem; white-space: nowrap; }
 .audit-i .d { flex: 1; min-width: 180px; color: var(--text); }
 .audit-i .ip {
-  font-family: ui-monospace, monospace;
-  font-size: .74rem;
-  background: var(--bg-elevated);
-  border: 1px solid var(--border);
-  padding: 3px 10px;
-  border-radius: 8px;
-  direction: ltr;
-  color: var(--text-secondary);
+  font-family: ui-monospace, monospace; font-size: .74rem;
+  background: var(--bg-elevated); border: 1px solid var(--border);
+  padding: 3px 10px; border-radius: 8px; direction: ltr; color: var(--text-secondary);
 }
 .hidden { display: none !important; }
 
 .pwBanner {
-  background: var(--gold-surface);
-  border: 1.5px solid var(--gold-border);
-  border-radius: 18px;
-  padding: 16px 20px;
-  margin-bottom: 18px;
-  display: flex;
-  gap: 14px;
-  align-items: center;
-  flex-wrap: wrap;
+  background: var(--gold-surface); border: 1.5px solid var(--gold-border);
+  border-radius: 16px; padding: 15px 18px; margin-bottom: 18px;
+  display: flex; gap: 14px; align-items: center; flex-wrap: wrap;
 }
-.pwBanner span { font-size: 1.4rem; }
+.pwBanner span { font-size: 1.35rem; }
 .pwBanner div { flex: 1; min-width: 180px; }
 .pwBanner b { color: var(--gold); font-weight: 900; display: block; }
 .pwBanner .mini { color: var(--text-secondary); font-size: .82rem; }
 
-.batchChart {
-  background: var(--bg-card);
-  border: 1px solid var(--border);
-  border-radius: 20px;
-  padding: 18px;
-  margin-bottom: 18px;
-}
-.batchChart .batch-row {
-  display: grid;
-  grid-template-columns: 56px 1fr 70px;
-  gap: 12px;
-  align-items: center;
-  margin-bottom: 10px;
-}
-.batchChart .tag.blue { justify-self: start; }
 .batchChart .bar {
-  height: 10px;
-  background: var(--bg-elevated);
-  border-radius: 99px;
-  overflow: hidden;
-  border: 1px solid var(--border);
+  height: 10px; background: var(--bg-elevated); border-radius: 99px;
+  overflow: hidden; border: 1px solid var(--border);
 }
 .batchChart .bar i {
-  display: block;
-  height: 100%;
-  background: var(--brand-gradient);
-  border-radius: 99px;
-  transition: width .8s cubic-bezier(0.16, 1, 0.3, 1);
+  display: block; height: 100%; background: var(--brand-gradient);
+  border-radius: 99px; transition: width .7s var(--ease);
 }
-.batchChart .mini { font-variant-numeric: tabular-nums; text-align: left; color: var(--text-secondary); }
 
-/* ---------- هندسة إعدادات الإدارة المتطورة (Settings Cockpit) ---------- */
+/* غرفة الإعدادات */
 .settings-header-card {
-  background: var(--bg-card);
-  border: 1px solid var(--border);
-  border-radius: 20px;
-  padding: 18px 22px;
-  margin-bottom: 18px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  flex-wrap: wrap;
-  box-shadow: var(--shadow-sm);
+  background: var(--bg-card); border: 1px solid var(--border); border-radius: 20px;
+  padding: 18px 22px; margin-bottom: 18px; display: flex; align-items: center;
+  justify-content: space-between; gap: 16px; flex-wrap: wrap; box-shadow: var(--shadow-sm);
 }
+.settings-header-card h2 { font-size: 1.15rem; font-weight: 900; margin-bottom: 4px; color: var(--text); }
+.settings-header-card p { color: var(--text-secondary); font-size: .84rem; margin: 0; }
+
 .sync-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 14px;
-  border-radius: 99px;
-  font-size: .82rem;
-  font-weight: 800;
-  transition: all .25s ease;
+  display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px;
+  border-radius: 99px; font-size: .82rem; font-weight: 800; transition: all .25s ease;
 }
-.sync-badge.in-sync {
-  background: var(--brand-surface);
-  color: var(--brand);
-  border: 1px solid var(--brand-border);
-}
-.sync-badge.dirty {
-  background: var(--gold-surface);
-  color: var(--gold);
-  border: 1px solid var(--gold-border);
-  animation: pulse 1.8s infinite;
-}
+.sync-badge.in-sync { background: var(--brand-surface); color: var(--brand); border: 1px solid var(--brand-border); }
+.sync-badge.dirty { background: var(--gold-surface); color: var(--gold); border: 1px solid var(--gold-border); animation: pulse 1.8s infinite; }
 
 .settings-subnav {
-  display: flex;
-  gap: 8px;
-  overflow-x: auto;
-  padding-bottom: 6px;
-  margin-bottom: 18px;
-  scrollbar-width: none;
+  display: flex; gap: 8px; overflow-x: auto; padding-bottom: 6px;
+  margin-bottom: 18px; scrollbar-width: none;
 }
 .settings-subnav::-webkit-scrollbar { display: none; }
 .settings-tab-btn {
-  padding: 10px 18px;
-  border-radius: 12px;
-  border: 1.5px solid var(--border);
-  background: var(--bg-card);
-  font-size: .86rem;
-  font-weight: 700;
-  color: var(--text-secondary);
-  cursor: pointer;
-  white-space: nowrap;
-  transition: all .15s ease;
-  display: flex;
-  align-items: center;
-  gap: 6px;
+  padding: 10px 16px; border-radius: 12px; border: 1.5px solid var(--border);
+  background: var(--bg-card); font-size: .84rem; font-weight: 700;
+  color: var(--text-secondary); cursor: pointer; white-space: nowrap; transition: all .15s ease;
 }
-.settings-tab-btn:hover {
-  border-color: var(--brand);
-  color: var(--brand);
-  background: var(--brand-surface);
-}
+.settings-tab-btn:hover { border-color: var(--brand); color: var(--brand); background: var(--brand-surface); }
 .settings-tab-btn.on {
-  background: var(--brand-gradient);
-  color: #fff;
-  border-color: var(--brand);
+  background: var(--brand-gradient); color: #fff; border-color: var(--brand);
   box-shadow: 0 4px 14px rgba(16, 185, 129, 0.35);
 }
 
 .settings-pane { display: none; }
-.settings-pane.active { display: block; animation: min .25s ease; }
+.settings-pane.active { display: block; animation: min .22s ease; }
 
 .live-preview-box {
-  background: var(--bg-elevated);
-  border: 1.5px dashed var(--border);
-  border-radius: 16px;
-  padding: 18px;
-  margin-top: 16px;
+  background: var(--bg-elevated); border: 1.5px dashed var(--border);
+  border-radius: 16px; padding: 16px; margin-top: 16px;
 }
-.live-preview-title {
-  font-size: .8rem;
-  font-weight: 800;
-  color: var(--text-muted);
-  margin-bottom: 12px;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
+.live-preview-title { font-size: .8rem; font-weight: 800; color: var(--text-muted); margin-bottom: 10px; }
 .preview-banner-mock {
-  border-radius: 12px;
-  padding: 12px 18px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: .88rem;
-  font-weight: 700;
-  transition: all .2s ease;
+  border-radius: 12px; padding: 12px 16px; display: flex; align-items: center;
+  gap: 10px; font-size: .86rem; font-weight: 700; transition: all .2s ease;
 }
-.preview-banner-mock.info { background: rgba(59, 130, 246, 0.12); color: #3B82F6; border: 1px solid rgba(59, 130, 246, 0.3); }
+.preview-banner-mock.info { background: var(--info-surface); color: var(--info); border: 1px solid rgba(59, 130, 246, 0.3); }
 .preview-banner-mock.warning { background: var(--gold-surface); color: var(--gold); border: 1px solid var(--gold-border); }
 .preview-banner-mock.danger { background: var(--danger-surface); color: var(--danger); border: 1px solid rgba(239, 68, 68, 0.3); }
 
 .preview-hero-mock {
-  background: var(--bg-card);
-  color: var(--text);
-  border: 1px solid var(--border);
-  border-radius: 16px;
-  padding: 20px;
-  margin-top: 10px;
+  background: var(--bg-card); color: var(--text); border: 1px solid var(--border);
+  border-radius: 14px; padding: 18px; margin-top: 8px;
 }
-.preview-hero-mock h4 { font-size: 1.2rem; font-weight: 900; color: var(--text); margin-bottom: 4px; }
+.preview-hero-mock h4 { font-size: 1.15rem; font-weight: 900; color: var(--text); margin-bottom: 4px; }
 .preview-hero-mock p { font-size: .84rem; color: var(--text-secondary); line-height: 1.5; }
 .preview-hero-mock .accent { color: var(--brand); font-size: .82rem; font-weight: 700; }
 
-/* الأزرار العلوية للشريط الرئاسي */
-.topbar-tool-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 16px;
-  border-radius: 12px;
-  background: var(--bg-card);
-  border: 1px solid var(--border);
-  color: var(--text);
-  font-size: .82rem;
-  font-weight: 700;
-  text-decoration: none;
-  cursor: pointer;
-  transition: all .2s ease;
+/* قوالب الرد السريع داخل مودال الرسائل */
+.preset-chips { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+.preset-chip {
+  padding: 5px 10px; border-radius: 99px; font-size: .74rem; font-weight: 700;
+  background: var(--bg-elevated); border: 1px solid var(--border);
+  color: var(--text-secondary); cursor: pointer;
 }
-.topbar-tool-btn:hover {
-  border-color: var(--brand);
-  color: var(--brand);
-  background: var(--brand-surface);
-}
+.preset-chip:hover { border-color: var(--brand); color: var(--brand); }
 
 @media(min-width: 900px) {
   .admin-wrap.on { flex-direction: row; align-items: stretch; }
   .side {
-    position: sticky;
-    top: 0;
-    align-self: flex-start;
-    width: 260px;
-    min-width: 260px;
-    height: 100vh;
-    overflow-y: auto;
-    padding: 24px 16px;
+    position: sticky; top: 0; align-self: flex-start;
+    width: 260px; min-width: 260px; height: 100vh; overflow-y: auto; padding: 24px 16px;
   }
-  .main { padding: 30px clamp(24px, 3vw, 48px) 48px; height: 100vh; }
-  .cards { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 16px; }
+  .main { padding: 28px clamp(22px, 3vw, 44px) 48px; height: 100vh; }
+  .cards { grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 14px; }
   .set-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media(max-width: 640px) {
   .side {
-    position: fixed;
-    top: 0;
-    inset-inline: 0;
-    height: auto;
-    min-height: 58px;
-    flex-direction: row;
-    overflow-x: auto;
-    overflow-y: hidden;
-    padding: 8px 10px;
-    scrollbar-width: none;
-    z-index: 140;
-    gap: 4px;
+    position: fixed; top: 0; inset-inline: 0; height: auto; min-height: 56px;
+    flex-direction: row; overflow-x: auto; overflow-y: hidden; padding: 8px 10px;
+    scrollbar-width: none; z-index: 140; gap: 4px;
   }
   .side::-webkit-scrollbar { display: none; }
   .side .brand { display: none; }
-  .side a.nav-i { min-height: 40px; padding: 8px 12px; font-size: .82rem; border-radius: 12px; white-space: nowrap; flex-shrink: 0; }
+  .side a.nav-i { min-height: 38px; padding: 7px 12px; font-size: .8rem; border-radius: 10px; white-space: nowrap; flex-shrink: 0; }
   .side .out { margin: 0; border: 0; padding: 0; width: auto; flex-shrink: 0; }
-  .main { padding: 16px 12px calc(32px + env(safe-area-inset-bottom)); margin-top: 60px; }
+  .main { padding: 16px 12px calc(32px + env(safe-area-inset-bottom)); margin-top: 58px; }
   .topbar { align-items: flex-start; }
   .topbar h1 { font-size: 1.2rem; }
-  .topbar .row-acts { width: 100%; justify-content: space-between; }
-  .panel { padding: 16px; border-radius: 18px; }
+  .panel { padding: 15px; border-radius: 16px; }
   .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .set-grid { grid-template-columns: 1fr; }
 }
@@ -651,17 +407,20 @@ tr:hover td {
 <div class="login-veil" id="loginVeil">
   <div class="login-box">
     <img src="/logo.png" alt="شعار جمعية الحاسوب">
-    <h2>غرفة التحكم</h2>
+    <h2>غرفة التحكم الرئاسية</h2>
     <p>جمعية الحاسوب – جامعة إفريقيا العالمية</p>
     <form id="loginForm">
       <div class="field">
-        <label>كلمة المرور</label>
-        <input class="input" type="password" id="loginPass" placeholder="••••••••" autocomplete="current-password" required>
+        <label>كلمة المرور الدستورية</label>
+        <div class="pw-wrap">
+          <input class="input" type="password" id="loginPass" placeholder="••••••••" autocomplete="current-password" required>
+          <button type="button" class="pw-eye" id="toggleLoginPw" aria-label="إظهار أو إخفاء كلمة المرور" title="إظهار كلمة المرور">👁️</button>
+        </div>
       </div>
       <div class="err-line" id="loginErr"></div>
-      <button class="btn btn-primary btn-block btn-lg" id="loginBtn">دخول</button>
+      <button class="btn btn-primary btn-block btn-lg" id="loginBtn">دخول لغرفة الرئاسة</button>
     </form>
-    <p style="margin-top:16px;font-size:.78rem">الدخول مخصّص لرئيس الجمعية فقط · كل محاولة تُسجَّل بعنوان IP</p>
+    <p style="margin-top:16px;font-size:.76rem">الدخول مخصّص لرئيس الجمعية ولجنة الانتخابات · الجلسات محمية بتوقيع HMAC-SHA256</p>
   </div>
 </div>
 
@@ -669,15 +428,15 @@ tr:hover td {
 <div class="admin-wrap" id="adminApp">
   <aside class="side">
     <a class="brand" href="/"><img src="/logo.png" alt="شعار">
-      <span>غرفة التحكم<small>CSA · IUA ADMIN</small></span></a>
+      <span>غرفة التحكم<small>CSA · IUA EXECUTIVE</small></span></a>
     <a class="nav-i on" data-p="dash">📊 نظرة عامة</a>
     <a class="nav-i" data-p="cands">🎓 المرشحون <span class="badge hidden" id="bCand">0</span></a>
     <a class="nav-i" data-p="votes">🗳 الأصوات والنتائج</a>
-    <a class="nav-i" data-p="msgs">✉ الردود والاستفسارات <span class="badge hidden" id="bMsg">0</span></a>
+    <a class="nav-i" data-p="msgs">✉ الردود والبلاغات <span class="badge hidden" id="bMsg">0</span></a>
     <a class="nav-i" data-p="audit">🕵 سجل الإجراءات و IP</a>
     <a class="nav-i" data-p="security">🛡 مركز الأمان <span class="badge hidden" id="bSec">!</span></a>
-    <a class="nav-i" data-p="export">⬇ تصدير البيانات</a>
-    <a class="nav-i" data-p="settings">⚙ الإعدادات</a>
+    <a class="nav-i" data-p="export">⬇ التصدير والمحاضر</a>
+    <a class="nav-i" data-p="settings">⚙ الإعدادات والمزامنة</a>
     <div class="out">
       <a class="nav-i" id="logoutBtn">↩ تسجيل الخروج</a>
     </div>
@@ -707,26 +466,46 @@ tr:hover td {
       <div id="pwBanner" class="hidden pwBanner">
         <span>⚠️</span>
         <div><b>ما زلت تستخدم كلمة المرور الافتراضية</b>
-          <span class="mini">غيّرها الآن من الإعدادات لحماية غرفة التحكم ونتائج الانتخابات.</span></div>
+          <span class="mini">غيّرها الآن من تبويب الإعدادات لحماية غرفة التحكم ونتائج الانتخابات.</span></div>
         <button class="btn btn-dark btn-sm" data-go="settings">تغيير كلمة المرور</button>
       </div>
-      <div class="cards" id="kpiBox"></div>
-      <div class="panel">
-        <h3>📊 توزيع التصويت حسب الدفعة</h3>
-        <div class="batchChart" id="batchChart"></div>
+
+      <!-- شريط الحالة التشغيلية الفوري -->
+      <div class="cmd-strip" id="dashCmdStrip">
+        <span style="font-size:.8rem;font-weight:800;color:var(--text-secondary)">الحالة المباشرة:</span>
+        <button type="button" class="cmd-pill" id="cmdVoting" data-go="settings">الاقتراع: —</button>
+        <button type="button" class="cmd-pill" id="cmdNom" data-go="settings">الترشيح: —</button>
+        <button type="button" class="cmd-pill" id="cmdRes" data-go="settings">النتائج: —</button>
+        <button type="button" class="cmd-pill" id="cmdBanner" data-go="settings">الشريط العاجل: —</button>
       </div>
+
+      <div class="cards" id="kpiBox"></div>
+
+      <div class="analytics-grid">
+        <div class="panel" style="margin-bottom:0">
+          <h3>📊 توزيع التصويت حسب الدفعات المعتمدة</h3>
+          <div class="batchChart" id="batchChart"></div>
+        </div>
+        <div class="panel" style="margin-bottom:0">
+          <h3>📱 توزيع أجهزة المصوّتين</h3>
+          <div id="deviceStatsBox"></div>
+        </div>
+      </div>
+
       <div class="panel">
         <h3>⚡ إجراءات سريعة</h3>
         <div class="row-acts" style="gap:8px">
-          <button data-go="cands">مراجعة الترشيحات</button>
-          <button data-go="votes">عرض الأصوات والنتائج</button>
+          <button data-go="cands">مراجعة المرشحين</button>
+          <button id="dashAddCandBtn">+ إضافة مرشح رسمياً</button>
+          <button data-go="votes">الأصوات والنتائج</button>
           <button data-go="msgs">إدارة الردود</button>
-          <button data-go="export">تصدير CSV</button>
-          <button data-go="settings">إعدادات التصويت</button>
+          <button data-go="export">طباعة محضر رسمي</button>
+          <button data-go="settings">ضبط الإعدادات</button>
         </div>
       </div>
+
       <div class="panel">
-        <h3>🕐 آخر النشاطات</h3>
+        <h3>🕐 آخر النشاطات المسجّلة</h3>
         <div id="recentAudit"></div>
       </div>
     </section>
@@ -734,8 +513,9 @@ tr:hover td {
     <!-- ===== المرشحون ===== -->
     <section class="pg hidden" id="p-cands">
       <div class="panel">
-        <h3>قائمة المرشحين
+        <h3>قائمة المرشحين للرئاسة
           <span class="sp">
+            <button type="button" class="btn btn-primary btn-sm" id="openAddCandModalBtn">+ إضافة مرشح رسمياً</button>
             <div class="tabs" style="margin:0" id="candTabs">
               <button class="on" data-s="all">الكل</button>
               <button data-s="pending">بانتظار المراجعة</button>
@@ -744,11 +524,17 @@ tr:hover td {
             </div>
           </span>
         </h3>
+        <div class="filter-toolbar">
+          <div class="search-box">
+            <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+            <input type="search" id="adminCandSearch" placeholder="ابحث باسم المرشح أو الرقم الجامعي أو التخصص…">
+          </div>
+        </div>
         <div class="tbl-scroll">
           <table>
             <thead><tr>
-              <th>الحالة</th><th>الاسم</th><th>الرقم الجامعي</th><th>الدفعة</th>
-              <th>الواتساب</th><th>المؤهلات والخبرات</th><th>الهاتف / الجهاز و IP</th><th>إجراءات</th>
+              <th>الحالة</th><th>المرشح والشعار</th><th>الرقم الجامعي</th><th>الدفعة</th>
+              <th>الواتساب</th><th>المؤهلات والأصوات</th><th>الجهاز و IP</th><th>إجراءات</th>
             </tr></thead>
             <tbody id="candRows"><tr><td colspan="8">جارِ التحميل…</td></tr></tbody>
           </table>
@@ -760,22 +546,31 @@ tr:hover td {
     <section class="pg hidden" id="p-votes">
       <div class="cards" id="voteKpi"></div>
       <div class="panel">
-        <h3>🏆 النتائج المتقدمة
+        <h3>🏆 النتائج المتقدمة والمراكز
           <span class="sp">
             <button data-export="results">⬇ تصدير النتائج</button>
-            <button class="danger" id="clearVotesBtn" style="color:var(--red)">🗑 مسح كل الأصوات</button>
+            <button class="danger" id="clearVotesBtn" style="color:var(--danger)">🗑 مسح كل الأصوات</button>
           </span>
         </h3>
         <div id="adminResults"></div>
       </div>
       <div class="panel">
-        <h3>سجل المصوتين (بالاسم والرقم و IP)
-          <span class="sp"><button data-export="votes">⬇ تصدير CSV</button></span>
+        <h3>سجل المصوّتين الموثّق (الإيصال والتوقيع والـ IP)
+          <span class="sp">
+            <button type="button" id="voteDupFilterBtn">⚠️ المكررة بـ IP فقط</button>
+            <button data-export="votes">⬇ تصدير CSV</button>
+          </span>
         </h3>
+        <div class="filter-toolbar">
+          <div class="search-box">
+            <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+            <input type="search" id="adminVoteSearch" placeholder="ابحث باسم المصوّت أو الرقم الجامعي أو كود الإيصال أو IP…">
+          </div>
+        </div>
         <div class="tbl-scroll">
           <table>
             <thead><tr><th>#</th><th>المصوّت</th><th>رقم جامعي</th><th>الدفعة</th>
-              <th>صوّت لـ</th><th>سبب الاختيار</th><th>الإيصال</th><th>الهاتف / الجهاز و IP</th><th>الوقت</th><th></th></tr></thead>
+              <th>صوّت لـ</th><th>مبرر الاختيار</th><th>الإيصال والتوقيع</th><th>الجهاز و IP</th><th>الوقت</th><th></th></tr></thead>
             <tbody id="voteRows"><tr><td colspan="10">جارِ التحميل…</td></tr></tbody>
           </table>
         </div>
@@ -786,19 +581,47 @@ tr:hover td {
     <section class="pg hidden" id="p-msgs">
       <div class="panel">
         <h3>الرسائل الواردة والاستفسارات
-          <span class="sp"><button data-export="messages">⬇ تصدير CSV</button></span>
+          <span class="sp">
+            <div class="tabs" id="msgTabs">
+              <button class="on" data-ms="all">الكل</button>
+              <button data-ms="new">جديدة</button>
+              <button data-ms="read">مقروءة</button>
+              <button data-ms="replied">تم الرد</button>
+            </div>
+            <button data-export="messages">⬇ تصدير CSV</button>
+          </span>
         </h3>
-        <div id="msgList"><p style="color:var(--ink-3)">جارِ التحميل…</p></div>
+        <div class="filter-toolbar">
+          <div class="search-box">
+            <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+            <input type="search" id="adminMsgSearch" placeholder="ابحث برقم المرجع MSG- أو اسم الطالب أو محتوى البلاغ…">
+          </div>
+        </div>
+        <div id="msgList"><p style="color:var(--text-muted)">جارِ التحميل…</p></div>
       </div>
     </section>
 
     <!-- ===== سجل الإجراءات ===== -->
     <section class="pg hidden" id="p-audit">
       <div class="panel">
-        <h3>كل إجراء تم في الموقع مع IP
+        <h3>سجل التدقيق الجنائي الكامل (IP + الإجراء + الجهاز)
           <span class="sp"><button data-export="audit">⬇ تصدير CSV</button></span>
         </h3>
-        <div id="auditList"><p style="color:var(--ink-3)">جارِ التحميل…</p></div>
+        <div class="filter-toolbar">
+          <div class="search-box">
+            <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+            <input type="search" id="adminAuditSearch" placeholder="ابحث بالمنفذ، التفصيل، الإيصال أو IP…">
+          </div>
+          <select class="select" id="auditActionFilter" style="width:auto;min-width:190px">
+            <option value="all">جميع الإجراءات</option>
+            <option value="vote">أصوات الاقتراع (vote)</option>
+            <option value="nominate">طلبات الترشيح (nominate)</option>
+            <option value="vote_duplicate_attempt">محاولات تكرار مشبوهة</option>
+            <option value="settings_update">تعديلات الإعدادات</option>
+            <option value="admin_login">تسجيل دخول ومخاطر</option>
+          </select>
+        </div>
+        <div id="auditList"><p style="color:var(--text-muted)">جارِ التحميل…</p></div>
       </div>
     </section>
 
@@ -806,14 +629,17 @@ tr:hover td {
     <section class="pg hidden" id="p-security">
       <div class="cards" id="secKpi"></div>
       <div class="panel">
-        <h3>🛡 فحص الحماية
-          <span class="sp"><button id="secRefresh">⟳ إعادة الفحص</button></span>
+        <h3>🛡 مصفوفة فحص الحماية والنزاهة
+          <span class="sp">
+            <span class="tag ok" id="secScoreBadge">جاهزية الأمان: —</span>
+            <button id="secRefresh">⟳ إعادة الفحص</button>
+          </span>
         </h3>
         <div id="secChecklist"></div>
       </div>
       <div class="panel">
-        <h3>🔑 الجلسات النشطة
-          <span class="sp"><button id="revokeOthers" class="danger" style="color:var(--red)">⏏ إنهاء الجلسات الأخرى</button></span>
+        <h3>🔑 الجلسات النشطة الموقّعة
+          <span class="sp"><button id="revokeOthers" class="danger" style="color:var(--danger)">⏏ إنهاء الجلسات الأخرى</button></span>
         </h3>
         <div class="tbl-scroll">
           <table>
@@ -824,60 +650,56 @@ tr:hover td {
       </div>
       <div class="panel">
         <h3>🚨 محاولات دخول فاشلة (24 ساعة)</h3>
-        <div id="failedList"><p style="color:var(--ink-3)">جارِ التحميل…</p></div>
+        <div id="failedList"><p style="color:var(--text-muted)">جارِ التحميل…</p></div>
       </div>
     </section>
 
-    <!-- ===== التصدير ===== -->
+    <!-- ===== التصدير والمحاضر ===== -->
     <section class="pg hidden" id="p-export">
       <div class="panel">
-        <h3>تصدير البيانات للتحقق من الأمانة</h3>
-        <p style="color:var(--ink-2);font-size:.9rem;margin-bottom:14px">
-          جميع الملفات بصيغة CSV متوافقة مع Excel و Google Sheets، وتحتوي على IP وكل بيانات من قام بالإجراء.
+        <h3>تصدير البيانات للتحقق والمحاضر الرسمية</h3>
+        <p style="color:var(--text-secondary);font-size:.88rem;margin-bottom:14px">
+          جميع الملفات بصيغة CSV تدعم العربية (UTF-8 BOM) ومحمية ضد حقن Excel، وتشمل الـ IP والتواقيع.
         </p>
         <div class="set-grid">
-          <div class="switch" style="grid-column:1/-1;background:linear-gradient(135deg,#E4F7EF,#D6F2E8);border-color:#4BC49B">
+          <div class="switch featured" style="grid-column:1/-1">
             <div>
-              <b style="color:#0B6A4E;font-size:1rem">📜 طباعة محضر الانتخابات الرسمي المعتمد</b>
-              <span style="color:#1C5243">توليد وثيقة رسمية جاهزة للطباعة والاعتماد الإداري.</span>
+              <b style="color:var(--brand);font-size:1rem">📜 طباعة محضر الانتخابات الرسمي المعتمد (A4)</b>
+              <span>توليد وثيقة رسمية تتضمن الترتيب، الدفعات، نسب المشاركة، وأختام الاعتماد الإداري.</span>
             </div>
             <button class="btn btn-primary btn-sm" id="printReportBtn">🖨️ توليد وطباعة المحضر</button>
           </div>
-          <div class="switch"><div><b>🎓 بيانات المرشحين</b><span>الاسم، الرقم، الواتساب، المؤهلات، الحالة، IP</span></div>
+          <div class="switch"><div><b>🎓 بيانات المرشحين</b><span>الاسم، الرقم، الشعار، الواتساب، المؤهلات، الأصوات، IP</span></div>
             <button class="btn btn-primary btn-sm" data-export="candidates">تنزيل CSV</button></div>
-          <div class="switch"><div><b>🗳 بيانات المصوتين والأسباب</b><span>الاسم، الرقم، الدفعة، المرشح، سبب الاختيار، IP</span></div>
+          <div class="switch"><div><b>🗳 بيانات المصوتين والتواقيع</b><span>الاسم، الإيصال، توقيع HMAC، سبب الاختيار، IP</span></div>
             <button class="btn btn-primary btn-sm" data-export="votes">تنزيل CSV</button></div>
           <div class="switch"><div><b>🏆 ملف النتائج الحالية</b><span>الترتيب، الأصوات، النسب، إجمالي كل دفعة</span></div>
             <button class="btn btn-primary btn-sm" data-export="results">تنزيل CSV</button></div>
-          <div class="switch"><div><b>✉ الرسائل والردود</b><span>الرسائل الواردة وردودك عليها مع IP</span></div>
+          <div class="switch"><div><b>✉ الرسائل والردود</b><span>الرسائل الواردة وردودك عليها مع المراجع</span></div>
             <button class="btn btn-primary btn-sm" data-export="messages">تنزيل CSV</button></div>
           <div class="switch"><div><b>🕵 سجل الإجراءات الكامل</b><span>كل عملية ترشيح وتصويت وتعديل مع IP والمتصفح</span></div>
             <button class="btn btn-primary btn-sm" data-export="audit">تنزيل CSV</button></div>
-          <div class="switch"><div><b>🗂 نسخة احتياطية JSON</b><span>للاحتفاظ بنسخة كاملة من قاعدة البيانات</span></div>
+          <div class="switch"><div><b>🗂 نسخة احتياطية كاملة JSON</b><span>نسخة شاملة لكافة جداول المنصة</span></div>
             <button class="btn btn-dark btn-sm" id="backupBtn">تنزيل JSON</button></div>
         </div>
       </div>
     </section>
 
-    <!-- ===== الإعدادات المتقدمة الشاملة (Settings Cockpit) ===== -->
+    <!-- ===== الإعدادات المتقدمة الشاملة ===== -->
     <section class="pg hidden" id="p-settings">
-      <!-- شريط حالة المزامنة والحفظ الشامل الموحد -->
       <div class="settings-header-card">
         <div>
-          <h2 style="font-size:1.15rem;font-weight:900;margin-bottom:4px;color:var(--ink)">مركز التحكم الشامل بالإعدادات والهوية</h2>
-          <p style="color:var(--ink-2);font-size:.84rem;margin:0">
-            تحديث فوري للمنصة، النصوص، التنبيهات، الصلاحيات وقنوات الدعم مع المزامنة التلقائية.
-          </p>
+          <h2>مركز التحكم الشامل بالإعدادات والهوية</h2>
+          <p>حفظ تلقائي لحظي ومزامنة فورية عبر BroadcastChannel لكافة نوافذ المنصة المفتوحة.</p>
         </div>
         <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
           <span class="sync-badge in-sync" id="settingsSyncBadge">✓ جميع الإعدادات متزامنة ومطبقة</span>
-          <button class="btn btn-primary" id="saveAllSettingsBtn" style="padding:10px 20px;font-weight:800;font-size:.88rem">
+          <button class="btn btn-primary" id="saveAllSettingsBtn" style="padding:10px 20px;font-weight:800;font-size:.86rem">
             💾 حفظ وتطبيق كافة الإعدادات
           </button>
         </div>
       </div>
 
-      <!-- تبويبات أقسام الإعدادات المتطورة -->
       <div class="settings-subnav" id="settingsSubnav">
         <button class="settings-tab-btn on" data-setpane="pane-ops">⚙️ التشغيل والمواعيد</button>
         <button class="settings-tab-btn" data-setpane="pane-banner">📢 الشريط والتنبيه العاجل</button>
@@ -887,7 +709,7 @@ tr:hover td {
         <button class="settings-tab-btn" data-setpane="pane-security">🔐 الأمان وكلمة المرور</button>
       </div>
 
-      <!-- 1. قسم التشغيل والمواعيد -->
+      <!-- 1. التشغيل والمواعيد -->
       <div class="settings-pane active" id="pane-ops">
         <div class="panel">
           <h3>المفاتيح التشغيلية الكبرى للمنصة</h3>
@@ -905,7 +727,7 @@ tr:hover td {
 
         <div class="panel">
           <h3>الموعد النهائي لإغلاق التصويت التلقائي</h3>
-          <p style="color:var(--ink-2);font-size:.88rem;margin-bottom:12px">
+          <p style="color:var(--text-secondary);font-size:.86rem;margin-bottom:12px">
             عند الوصول إلى هذا الموعد يُغلق الاقتراع تلقائياً على مستوى الخادم وتتوقف استقبال الأصوات.
           </p>
           <div class="form-grid" style="display:grid;grid-template-columns:1fr auto;gap:12px;align-items:end">
@@ -920,34 +742,31 @@ tr:hover td {
         </div>
       </div>
 
-      <!-- 2. قسم الشريط الإعلاني العاجل مع المعاينة الحية -->
+      <!-- 2. الشريط العاجل -->
       <div class="settings-pane" id="pane-banner">
         <div class="panel">
           <h3>شريط الإعلان والتنبيه العاجل للطلاب</h3>
-          <p style="color:var(--ink-2);font-size:.88rem;margin-bottom:12px">
-            يظهر هذا الشريط في أعلى تطبيق الويب العام فور تفعيله لتبليغ الطلاب بالمستجدات أو التنبيهات الرئاسية العاجلة.
+          <p style="color:var(--text-secondary);font-size:.86rem;margin-bottom:12px">
+            يظهر هذا الشريط في أعلى المنصة العامة فور تفعيله لتبليغ الطلاب بالمستجدات والتنبيهات.
           </p>
           <div class="set-grid" style="margin-bottom:14px">
             <div class="switch"><div><b>تفعيل الشريط العاجل</b><span>إظهار الشريط الإعلاني في أعلى واجهة الموقع</span></div>
               <label class="tgl"><input type="checkbox" id="sw-banner-enabled"><i></i></label></div>
           </div>
-          <div class="form-grid" style="display:grid;grid-template-columns:1fr 200px;gap:12px">
+          <div class="form-grid" style="display:grid;grid-template-columns:1fr 220px;gap:12px">
             <div class="field"><label>نص التنبيه أو الإعلان العاجل</label>
               <input class="input" id="set-banner_text" placeholder="مثال: تنبيه رئاسي: متبقي ساعتان على إغلاق باب الاقتراع" maxlength="200"></div>
-            <div class="field"><label>نوع / مستوى التنبيه</label>
+            <div class="field"><label>مستوى التنبيه</label>
               <select class="select" id="set-banner_level">
-                <option value="info">إرشادي / إخباري (Info - أزرق)</option>
-                <option value="warning">تنبيه هام (Warning - أصفر)</option>
-                <option value="danger">عاجل وطارئ (Critical - أحمر)</option>
+                <option value="info">إرشادي / إخباري (أزرق)</option>
+                <option value="warning">تنبيه هام (ذهبي)</option>
+                <option value="danger">عاجل وطارئ (أحمر)</option>
               </select>
             </div>
           </div>
 
-          <!-- بطاقة المعاينة الحية للشريط العاجل -->
           <div class="live-preview-box">
-            <div class="live-preview-title">
-              <span>👁️ معاينة حية فورية كما سيظهر للطلاب في أعلى التطبيق:</span>
-            </div>
+            <div class="live-preview-title">👁️ معاينة حية فورية كما سيظهر للطلاب في أعلى المنصة:</div>
             <div id="previewBannerBox" class="preview-banner-mock info">
               <span id="previewBannerIcon">🔔</span>
               <span id="previewBannerText">تنبيه رئاسي رسمي: الدورة الانتخابية مفتوحة للاقتراع الدستوري.</span>
@@ -958,31 +777,28 @@ tr:hover td {
         </div>
       </div>
 
-      <!-- 3. قسم الهوية والميثاق الرئاسي مع المعاينة الحية -->
+      <!-- 3. الهوية والميثاق -->
       <div class="settings-pane" id="pane-brand">
         <div class="panel">
           <h3>الهوية والمؤسسة والميثاق الرئاسي</h3>
-          <p style="color:var(--ink-2);font-size:.88rem;margin-bottom:12px">
-            التحكم الكامل في النصوص الرسمية، بيان وميثاق رئيس الجمعية، وبيانات الصرح الأكاديمي.
+          <p style="color:var(--text-secondary);font-size:.86rem;margin-bottom:12px">
+            التحكم الكامل في النصوص الرسمية وبيان رئيس الجمعية وبيانات الصرح الأكاديمي.
           </p>
           <div class="form-grid" style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
             <div class="field"><label>عنوان المنصة (في شريط المتصفح)</label><input class="input" id="set-election_title" maxlength="120"></div>
             <div class="field"><label>عنوان الهيرو الرئيسي</label><input class="input" id="set-hero_title" maxlength="90"></div>
             <div class="field" style="grid-column:1/-1"><label>نص الشرح والتعريف أسفل الهيرو</label><input class="input" id="set-hero_subtitle" maxlength="300"></div>
-            <div class="field" style="grid-column:1/-1"><label>بيان وميثاق رئيس جمعية الحاسوب (المعروض لطلاب الكلية)</label>
+            <div class="field" style="grid-column:1/-1"><label>بيان وميثاق رئيس جمعية الحاسوب</label>
               <textarea class="textarea" id="set-president_statement" rows="4" maxlength="1500"></textarea></div>
-            <div class="field"><label>عبارة شريط الدورة الانتخابية</label><input class="input" id="set-election_dates" maxlength="120"></div>
+            <div class="field"><label>عبارة شارة الدورة الانتخابية</label><input class="input" id="set-election_dates" maxlength="120"></div>
             <div class="field"><label>اسم الجمعية</label><input class="input" id="set-association_name" maxlength="100"></div>
             <div class="field"><label>اسم الكلية</label><input class="input" id="set-college_name" maxlength="100"></div>
             <div class="field"><label>اسم الجامعة</label><input class="input" id="set-university_name" maxlength="100"></div>
             <div class="field" style="grid-column:1/-1"><label>نص تذييل الموقع والحقوق</label><input class="input" id="set-footer_note" maxlength="200"></div>
           </div>
 
-          <!-- بطاقة المعاينة الحية لواجهة الهيرو -->
           <div class="live-preview-box">
-            <div class="live-preview-title">
-              <span>👁️ معاينة حية فورية لواجهة بروفايل التطبيق (Hero Section):</span>
-            </div>
+            <div class="live-preview-title">👁️ معاينة حية لواجهة الهيرو:</div>
             <div class="preview-hero-mock">
               <span class="accent" id="prevHeroBadge">• الدورة الانتخابية مفتوحة</span>
               <h4 id="prevHeroTitle">انتخاب رئيس جمعية الحاسوب</h4>
@@ -995,22 +811,22 @@ tr:hover td {
         </div>
       </div>
 
-      <!-- 4. قسم ضوابط ومعايير الاقتراع -->
+      <!-- 4. ضوابط ومعايير الاقتراع -->
       <div class="settings-pane" id="pane-rules">
         <div class="panel">
           <h3>ضوابط ومعايير الاقتراع الدستوري</h3>
-          <p style="color:var(--ink-2);font-size:.88rem;margin-bottom:12px">
-            تحديد الدفعات المصرح لها بالمشاركة والشروط الإلزامية لصحة الصوت.
+          <p style="color:var(--text-secondary);font-size:.86rem;margin-bottom:12px">
+            تحديد الدفعات المصرح لها بالمشاركة والشروط الإلزامية لصحة الصوت (تُطبق مباشرة على الخادم والواجهة).
           </p>
           <div class="form-grid" style="display:grid;grid-template-columns:1fr;gap:12px">
             <div class="field">
-              <label>الدفعات الأكاديمية المصرح لها بالاقتراع (مفصولة بفواصل)</label>
+              <label>الدفعات الأكاديمية المصرح لها بالاقتراع والترشح (مفصولة بفواصل)</label>
               <input class="input" id="set-allowed_batches" placeholder="مثال: ST20, ST21, ST22, ST23" maxlength="160">
-              <small style="color:var(--ink-2);font-size:.8rem;margin-top:4px;display:block">يتم التحقق تلقائياً من الرقم الجامعي بناءً على هذه الدفعات وتحديث تبويبات الفرز في دليل المرشحين.</small>
+              <small class="hint">يتم التحقق تلقائياً من الرقم الجامعي وتحديث إحصاءات الدفعات وفلاتر المرشحين في الحال.</small>
             </div>
           </div>
           <div class="set-grid" style="margin-top:14px">
-            <div class="switch"><div><b>إلزامية كتابة سبب ومعيار الاختيار</b><span>إلزام الطالب بتوضيح سبب اختياره للمرشح وفق معيار الكفاءة</span></div>
+            <div class="switch"><div><b>إلزامية كتابة سبب ومعيار الاختيار</b><span>إلزام المصوّت بتوضيح سبب اختياره للمرشح وفق معيار الكفاءة</span></div>
               <label class="tgl"><input type="checkbox" id="sw-require-reason"><i></i></label></div>
             <div class="switch"><div><b>إلزامية أداء القسم الشرعي</b><span>إلزام المصوّت بالقسم بالله العظيم قبل إرسال الصوت</span></div>
               <label class="tgl"><input type="checkbox" id="sw-require-oath"><i></i></label></div>
@@ -1019,15 +835,15 @@ tr:hover td {
         </div>
       </div>
 
-      <!-- 5. قسم قنوات الدعم والتواصل -->
+      <!-- 5. قنوات الدعم -->
       <div class="settings-pane" id="pane-contact">
         <div class="panel">
           <h3>قنوات الدعم والتواصل الرئاسي</h3>
-          <p style="color:var(--ink-2);font-size:.88rem;margin-bottom:12px">
-            بيانات التواصل الرسمية المعتمدة لحل نزاعات الطلاب وتلقي البلاغات الفورية.
+          <p style="color:var(--text-secondary);font-size:.86rem;margin-bottom:12px">
+            بيانات التواصل الرسمية المعتمدة لحل استفسارات الطلاب وتلقي البلاغات.
           </p>
           <div class="form-grid" style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
-            <div class="field"><label>رقم هاتف الواتساب الرسمي المعتمد</label>
+            <div class="field"><label>رقم هاتف الواتساب الرسمي</label>
               <input class="input" id="set-support_whatsapp" placeholder="+249912345678" style="direction:ltr;text-align:right" maxlength="30"></div>
             <div class="field"><label>البريد الإلكتروني للجنة</label>
               <input class="input" id="set-support_email" placeholder="csa@iua.edu.sd" style="direction:ltr;text-align:right" maxlength="80"></div>
@@ -1036,19 +852,19 @@ tr:hover td {
         </div>
       </div>
 
-      <!-- 6. قسم الأمان وكلمة المرور -->
+      <!-- 6. الأمان وكلمة المرور -->
       <div class="settings-pane" id="pane-security">
         <div class="panel">
           <h3>أمان غرفة الرئاسة – تغيير كلمة المرور</h3>
-          <p style="color:var(--ink-2);font-size:.88rem;margin-bottom:12px">
+          <p style="color:var(--text-secondary);font-size:.86rem;margin-bottom:12px">
             تحديث كلمة المرور الدستورية وإنهاء كافة الجلسات النشطة على الأجهزة الأخرى فورياً.
           </p>
-          <div class="form-grid" style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px">
+          <div class="form-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px">
             <div class="field"><label>كلمة المرور الحالية</label><input class="input" type="password" id="pw-old" autocomplete="current-password"></div>
             <div class="field"><label>الجديدة (8+ خانات)</label><input class="input" type="password" id="pw-new" autocomplete="new-password"></div>
             <div class="field"><label>تأكيد الجديدة</label><input class="input" type="password" id="pw-new2" autocomplete="new-password"></div>
           </div>
-          <button class="btn btn-dark" id="savePw" style="margin-top:14px">تغيير كلمة المرور وإنهاء الجلسات الأخرى</button>
+          <button class="btn btn-primary" id="savePw" style="margin-top:14px">تغيير كلمة المرور وإنهاء الجلسات الأخرى</button>
         </div>
       </div>
     </section>
@@ -1069,25 +885,106 @@ tr:hover td {
         <div class="field"><label>الرقم الجامعي</label><input class="input" id="e-uid" disabled></div>
         <div class="field"><label>الواتساب</label><input class="input" id="e-wa" maxlength="20"></div>
         <div class="field"><label>القسم</label><input class="input" id="e-dep" maxlength="80"></div>
+        <div class="field full"><label>الشعار الانتخابي</label><input class="input" id="e-motto" maxlength="140"></div>
         <div class="field full"><label>المؤهلات</label><textarea class="textarea" id="e-qual" maxlength="4000"></textarea></div>
         <div class="field full"><label>الخبرات</label><textarea class="textarea" id="e-exp" maxlength="4000"></textarea></div>
-        <div class="field full"><label>الأداء والإنجازات</label><textarea class="textarea" id="e-ach" maxlength="4000"></textarea></div>
-        <div class="field"><label>الحالة</label><select class="select" id="e-status">
+        <div class="field full"><label>الرؤية والإنجازات</label><textarea class="textarea" id="e-ach" maxlength="4000"></textarea></div>
+        <div class="field full"><label>الحالة</label><select class="select" id="e-status">
           <option value="pending">بانتظار المراجعة</option>
           <option value="approved">معتمد</option>
           <option value="rejected">مرفوض</option>
         </select></div>
       </div>
-      <div style="display:flex;gap:10px">
-        <button class="btn btn-ghost" id="editCancel" style="flex:1">إلغاء</button>
-        <button class="btn btn-primary" id="editSave" style="flex:1">حفظ التعديلات</button>
+      <div class="modal-actions">
+        <button class="btn btn-ghost" id="editCancel">إلغاء</button>
+        <button class="btn btn-primary" id="editSave">حفظ التعديلات</button>
       </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ مودال إضافة مرشح رسمي جديد ============ -->
+<div class="modal-bg" id="addCandModal">
+  <div class="modal">
+    <div class="modal-head">
+      <button class="modal-close" id="addCandClose">✕</button>
+      <div class="modal-head-tag">اعتماد لجنة الانتخابات المباشر</div>
+      <h3>إضافة مرشح رئاسي يدوياً</h3>
+      <p>يُسجّل المرشح مباشرة عبر اللجنة الرئاسية بالدفعات المصرحة.</p>
+    </div>
+    <div class="modal-body">
+      <form id="addCandForm" class="form-grid">
+        <div class="field"><label>الاسم الكامل <em>*</em></label><input class="input" id="ac-name" required maxlength="80"></div>
+        <div class="field"><label>الرقم الجامعي <em>*</em></label><input class="input" id="ac-uid" placeholder="ST21XXXXX" required maxlength="28" style="direction:ltr;text-align:right"></div>
+        <div class="field"><label>الواتساب <em>*</em></label><input class="input" id="ac-wa" placeholder="0912345678" required maxlength="20" style="direction:ltr;text-align:right"></div>
+        <div class="field"><label>التخصص الأكاديمي</label><input class="input" id="ac-dep" placeholder="علوم الحاسوب / IT" maxlength="80"></div>
+        <div class="field full"><label>الشعار الانتخابي</label><input class="input" id="ac-motto" maxlength="140"></div>
+        <div class="field full"><label>المؤهلات العلمية</label><textarea class="textarea" id="ac-qual" maxlength="4000"></textarea></div>
+        <div class="field full"><label>الخبرات القيادية</label><textarea class="textarea" id="ac-exp" maxlength="4000"></textarea></div>
+        <div class="field full"><label>الرؤية الانتخابية</label><textarea class="textarea" id="ac-ach" maxlength="4000"></textarea></div>
+        <div class="field full"><label>حالة الاعتماد</label>
+          <select class="select" id="ac-status">
+            <option value="approved" selected>معتمد رسمياً (يظهر فوراً)</option>
+            <option value="pending">بانتظار المراجعة</option>
+          </select>
+        </div>
+        <div class="field full modal-actions" style="margin-top:8px">
+          <button type="button" class="btn btn-ghost" id="addCandCancel">إلغاء</button>
+          <button type="submit" class="btn btn-primary" id="addCandSubmit">اعتماد وإضافة المرشح</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- ============ مودال الرد على رسالة أو بلاغ ============ -->
+<div class="modal-bg" id="replyModal">
+  <div class="modal">
+    <div class="modal-head">
+      <button class="modal-close" id="replyClose">✕</button>
+      <div class="modal-head-tag" id="replyRefTag">MSG-XXXX</div>
+      <h3 id="replyModalTitle">الرد الرسمي على البلاغ</h3>
+      <p id="replyModalMeta">—</p>
+    </div>
+    <div class="modal-body">
+      <div class="modal-sec">
+        <h5>نص رسالة الطالب</h5>
+        <p id="replyOrigBody">—</p>
+      </div>
+      <div class="field" style="margin-bottom:10px">
+        <label>ردود سريعة معتمدة</label>
+        <div class="preset-chips" id="replyPresets">
+          <button type="button" class="preset-chip" data-preset="تم استلام بلاغك بنجاح وجارِ مراجعته من اللجنة العليا للانتخابات.">✓ جارِ المراجعة</button>
+          <button type="button" class="preset-chip" data-preset="شكراً لتواصلك، تمت معالجة الملاحظة التقنية وتحديث حالة طلبك بنجاح.">✓ تمت المعالجة</button>
+          <button type="button" class="preset-chip" data-preset="يرجى تزويدنا بالرقم الجامعي الكامل وتفاصيل أكثر عبر واتساب اللجنة لاستكمال التحقق.">! طلب تفاصيل</button>
+        </div>
+      </div>
+      <div class="field">
+        <label>نص الرد الرئاسي المعتمد (يظهر للطالب عند المتابعة بالمرجع)</label>
+        <textarea class="textarea" id="replyText" rows="4" maxlength="3000" placeholder="اكتب الرد الرسمي الواضح هنا…"></textarea>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" id="replyCancel">إلغاء</button>
+        <button type="button" class="btn btn-primary" id="replySaveBtn">حفظ وإرسال الرد</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ مودال تأكيد الإجراءات الحساسة ============ -->
+<div class="modal-bg" id="adminConfirmModal">
+  <div class="confirm-card" role="dialog" aria-modal="true">
+    <h3 id="admCfTitle" style="margin-bottom:8px">تأكيد الإجراء</h3>
+    <p id="admCfMsg" style="font-size:.9rem;color:var(--text-secondary);line-height:1.65;margin-bottom:18px"></p>
+    <div class="modal-actions">
+      <button type="button" class="btn btn-ghost" id="admCfCancel">تراجع</button>
+      <button type="button" class="btn btn-danger" id="admCfOk">تأكيد التنفيذ</button>
     </div>
   </div>
 </div>
 
 <div id="toast-wrap"></div>
 
-<script src="/js/admin.js?v=72"></script>
+<script src="/js/admin.js?v=80"></script>
 </body>
 </html>

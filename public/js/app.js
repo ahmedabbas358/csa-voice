@@ -1,16 +1,14 @@
 /* ============================================================
-   جمعية الحاسوب – IUA | منطق الواجهة العامة v3 (Flagship Tech)
+   جمعية الحاسوب – IUA | منطق البوابة العامة v3.0 (Flagship Platform)
    ============================================================ */
 'use strict';
 
-/* ---------------- أدوات ---------------- */
 const $  = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 
 function toast(msg, type = 'ok') {
   const wrap = $('#toast-wrap');
   if (!wrap) return;
-  // منع تكدس التنبيهات المكررة: إزالة أي تنبيه سابق فوراً ليبقى تنبيه واحد واضح
   wrap.innerHTML = '';
   const el = document.createElement('div');
   el.className = `toast ${type}`;
@@ -32,11 +30,11 @@ async function api(path, opts = {}) {
       ...opts,
       body: opts.body ? JSON.stringify(opts.body) : undefined
     });
-  } catch (netErr) {
+  } catch {
     throw Object.assign(new Error('تعذّر الاتصال بخادم النظام. يرجى التأكد من تشغيل الخادم وإعادة المحاولة.'), { status: 0 });
   }
   let data = {};
-  try { data = await res.json(); } catch { /* ignore */ }
+  try { data = await res.json(); } catch {}
   if (!res.ok) {
     const errorMsg = data.error || (res.status === 404 ? 'المسار غير موجود' : res.status === 500 ? 'خطأ داخلي في الخادم' : 'حدث خطأ في العملية');
     throw Object.assign(new Error(errorMsg), { status: res.status, data });
@@ -44,12 +42,43 @@ async function api(path, opts = {}) {
   return data;
 }
 
-const ID_RE = /^ST(20|21|22)[A-Z0-9_\-\.]{0,24}$/i;
+let CFG = {};
 const normId = v => String(v || '').trim().toUpperCase().replace(/\s+/g, '');
 const normPhone = v => String(v || '').replace(/[\s\-().]/g, '');
 const validPhone = v => /^\+?\d{9,15}$/.test(normPhone(v));
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+function allowedBatchesList() {
+  return String(CFG.allowed_batches || 'ST20, ST21, ST22, ST23')
+    .split(',')
+    .map(s => s.trim().toUpperCase())
+    .filter(Boolean);
+}
+
+function isValidId(raw) {
+  const id = normId(raw);
+  if (!id || id.length < 5 || id.length > 28) return false;
+  if (!/^[A-Z0-9_\-\.]{5,28}$/i.test(id)) return false;
+  const batches = allowedBatchesList();
+  if (batches.length === 0) return true;
+  return batches.some(b => id.startsWith(b));
+}
+
+function detectBatch(raw) {
+  const id = normId(raw);
+  const batches = allowedBatchesList().slice().sort((a, b) => b.length - a.length);
+  for (const b of batches) {
+    if (id.startsWith(b)) return b;
+  }
+  return id.slice(0, 4);
+}
+
+function renderQrHtml(code, size = 112) {
+  if (!window.CSA_QR || !code) return '';
+  const url = `${location.origin}/?verify=${encodeURIComponent(code)}`;
+  return window.CSA_QR.renderSVG(url, { size, quiet: 2, fg: '#0F172A', bg: '#FFFFFF' });
+}
 
 /* ---------------- تفاعل القسم بالله العظيم ---------------- */
 function bindOathBox(checkId, boxId, badgeId) {
@@ -58,9 +87,7 @@ function bindOathBox(checkId, boxId, badgeId) {
   const updateOathUI = () => {
     const sworn = check.checked;
     box.classList.toggle('oath-sworn', sworn);
-    if (badge) {
-      badge.textContent = sworn ? '✓ أديتُ القسم بالله العظيم' : 'لم يؤدَّ بعد';
-    }
+    if (badge) badge.textContent = sworn ? '✓ أديتُ القسم بالله العظيم' : 'لم يؤدَّ بعد';
   };
   check.addEventListener('change', updateOathUI);
   updateOathUI();
@@ -68,7 +95,7 @@ function bindOathBox(checkId, boxId, badgeId) {
 bindOathBox('nomOathCheck', 'nomOathBox', 'nomOathBadge');
 bindOathBox('oathCheck', 'voteOathBox', 'voteOathBadge');
 
-/* ---------------- التنقل والمراقبة عند التمرير ---------------- */
+/* ---------------- التنقل والقائمة على الجوال ---------------- */
 const nav = $('#nav');
 const burger = $('#burger');
 if (burger) {
@@ -83,24 +110,21 @@ if (burger) {
   document.addEventListener('click', e => {
     if (!e.target.closest('#nav') && navLinksEl.classList.contains('open')) setMenuOpen(false);
   });
-  window.addEventListener('resize', () => { if (innerWidth > 820) setMenuOpen(false); }, { passive: true });
+  window.addEventListener('resize', () => { if (innerWidth > 960) setMenuOpen(false); }, { passive: true });
 }
 $$('#navLinks a').forEach(a => a.addEventListener('click', () => {
-  $('#navLinks').classList.remove('open');
+  $('#navLinks')?.classList.remove('open');
   burger?.setAttribute('aria-expanded', 'false');
-  burger?.setAttribute('aria-label', 'فتح القائمة');
 }));
 const yrEl = $('#yr');
 if (yrEl) yrEl.textContent = new Date().getFullYear();
+if ($('#certSealYear')) $('#certSealYear').textContent = new Date().getFullYear();
 
-/* ============================================================
-   إدارة المظهر الداكن والنهاري (Dark Mode & White Mode)
-   ============================================================ */
+/* ---------------- إدارة المظهر الداكن والنهاري ---------------- */
 function initTheme() {
   const toggleBtn = $('#themeToggle');
   const saved = localStorage.getItem('csa_theme') || 'dark';
   setTheme(saved);
-
   if (toggleBtn) {
     toggleBtn.addEventListener('click', () => {
       const cur = document.documentElement.getAttribute('data-theme') || 'dark';
@@ -110,24 +134,21 @@ function initTheme() {
     });
   }
 }
-
 function setTheme(theme) {
   document.documentElement.setAttribute('data-theme', theme);
   localStorage.setItem('csa_theme', theme);
   const metaTheme = document.querySelector('meta[name="theme-color"]');
-  if (metaTheme) {
-    metaTheme.setAttribute('content', theme === 'dark' ? '#0F0F0F' : '#FFFFFF');
-  }
+  if (metaTheme) metaTheme.setAttribute('content', theme === 'dark' ? '#070B0A' : '#F3F6F5');
 }
 initTheme();
 
-// تنظيف أي حالة سابقة لمحاكي الهاتف ليعمل الموقع كمنصة متجاوبة تلقائياً
 try {
   localStorage.removeItem('csa_phone_frame');
   document.body.classList.remove('phone-frame-active');
 } catch {}
 
-const secs = ['top', 'president', 'candidates', 'nominate', 'vote', 'results', 'verify', 'contact']
+/* ---------------- مراقبة التمرير والقائمة النشطة ---------------- */
+const secs = ['top', 'president', 'candidates', 'vote', 'nominate', 'results', 'verify', 'contact']
   .map(id => document.getElementById(id)).filter(Boolean);
 const navAnchors = $$('#navLinks a'), tabAnchors = $$('#tabbar a'), chipAnchors = $$('#appChipsBar a');
 
@@ -138,16 +159,13 @@ function handleScrollNav() {
     if (s.getBoundingClientRect().top <= 160) cur = s.id;
   }
   navAnchors.forEach(a => a.classList.toggle('active', a.getAttribute('href') === '#' + cur));
-  chipAnchors.forEach(a => {
-    const isAct = a.getAttribute('href') === '#' + cur;
-    a.classList.toggle('active', isAct);
-  });
+  chipAnchors.forEach(a => a.classList.toggle('active', a.getAttribute('href') === '#' + cur));
   const map = {
     top: '#top',
     president: '#president',
     candidates: '#candidates',
-    nominate: '#vote',
     vote: '#vote',
+    nominate: '#vote',
     results: '#top',
     verify: '#verify',
     contact: '#verify'
@@ -176,29 +194,38 @@ if ('IntersectionObserver' in window) {
 }
 addEventListener('scroll', revealCheck, { passive: true });
 addEventListener('resize', revealCheck);
-const revealTimer = setInterval(() => {
-  if (revealCheck() === 0) clearInterval(revealTimer);
-}, 500);
+const revealTimer = setInterval(() => { if (revealCheck() === 0) clearInterval(revealTimer); }, 500);
 revealCheck();
 
 /* ============================================================
-   الإعدادات العامة والبيان الرئاسي
+   الإعدادات العامة والهوية والعدّ التنازلي
    ============================================================ */
-let CFG = {};
 let cdTimer = null;
 
 function startCountdown(iso) {
   const el = $('#voteCountdown');
-  if (!el) return;
-  if (!iso) { el.hidden = true; return; }
+  const heroCd = $('#heroCountdown');
+  const heroVal = $('#heroCountdownVal');
+  if (!iso) {
+    if (el) el.hidden = true;
+    if (heroCd) heroCd.hidden = true;
+    return;
+  }
   const end = new Date(iso).getTime();
-  if (isNaN(end)) { el.hidden = true; return; }
-  el.hidden = false;
+  if (isNaN(end)) {
+    if (el) el.hidden = true;
+    if (heroCd) heroCd.hidden = true;
+    return;
+  }
+  if (el) el.hidden = false;
+  if (heroCd) heroCd.hidden = false;
+  const pad = n => String(n).padStart(2, '0');
   const tick = () => {
     const diff = end - Date.now();
     if (diff <= 0) {
-      el.classList.add('danger');
-      el.innerHTML = '⛔ انتهى موعد التصويت الرسمي المعلن';
+      if (el) { el.classList.add('danger'); el.innerHTML = '⛔ انتهى موعد التصويت الرسمي المعلن'; }
+      if (heroCd) heroCd.classList.add('danger');
+      if (heroVal) heroVal.textContent = 'مغلق';
       if (cdTimer) clearInterval(cdTimer);
       return;
     }
@@ -206,55 +233,90 @@ function startCountdown(iso) {
     const h = Math.floor((diff % 86400000) / 3600000);
     const m = Math.floor((diff % 3600000) / 60000);
     const s = Math.floor((diff % 60000) / 1000);
-    const pad = n => String(n).padStart(2, '0');
-    el.innerHTML = `⏳ ينتهي التصويت خلال: <b>${d > 0 ? d + ' يوم ' : ''}${pad(h)}:${pad(m)}:${pad(s)}</b>`;
+    const txt = `${d > 0 ? d + ' يوم · ' : ''}${pad(h)}:${pad(m)}:${pad(s)}`;
+    if (el) { el.classList.remove('danger'); el.innerHTML = `⏳ ينتهي التصويت خلال: <b>${txt}</b>`; }
+    if (heroCd) heroCd.classList.remove('danger');
+    if (heroVal) heroVal.textContent = txt;
   };
   tick();
   if (cdTimer) clearInterval(cdTimer);
   cdTimer = setInterval(tick, 1000);
 }
 
+function updateDynamicVoteRulesUI() {
+  const reqReason = CFG.require_reason !== false;
+  const reqOath = CFG.require_oath !== false;
+
+  const mark = $('#voteReasonReqMark');
+  const hint = $('#voteReasonHint');
+  if (mark) mark.style.display = reqReason ? 'inline' : 'none';
+  if (hint) {
+    hint.textContent = reqReason
+      ? 'شرط أمانة ملزم: اذكر مبررات الكفاءة (5 أحرف على الأقل).'
+      : 'اختياري: يمكنك ذكر سبب اختيارك للمرشح لدعم معايير الشفافية.';
+  }
+
+  const oathBox = $('#voteOathBox');
+  const oathCheck = $('#oathCheck');
+  if (oathBox) oathBox.style.display = reqOath ? '' : 'none';
+  if (oathCheck) oathCheck.required = reqOath;
+
+  const cfOath = $('#cfOathState');
+  if (cfOath) {
+    cfOath.textContent = reqOath ? 'تم أداؤه بالله العظيم ✓' : 'معتمد ضمن ضوابط الدورة ✓';
+  }
+}
+
 async function loadConfig() {
   try {
     CFG = await api('/api/config');
-    if (CFG.election_title) {
-      document.title = CFG.election_title;
-    }
-    
-    // 1. عنوان الهيرو الرئيسي
-    if ($('#heroTitle')) {
-      const title = CFG.hero_title || 'انتخاب رئيس جمعية الحاسوب';
-      const col = CFG.college_name || 'كلية دراسات الحاسوب';
-      const univ = CFG.university_name || 'جامعة إفريقيا العالمية (IUA)';
-      $('#heroTitle').innerHTML = `${esc(title)}<br><span class="hero-brand-accent">${esc(col)} · ${esc(univ)}</span>`;
-    }
-    if (CFG.hero_subtitle && $('#heroSubtitle')) {
-      $('#heroSubtitle').textContent = CFG.hero_subtitle;
-    }
+    if (CFG.election_title) document.title = CFG.election_title;
 
-    // 2. اسم الجمعية والكلية والجامعة عبر كافة عناصر الواجهة
     const assocName = CFG.association_name || 'جمعية الحاسوب';
     const colName = CFG.college_name || 'كلية دراسات الحاسوب';
-    const univName = CFG.university_name || 'IUA';
+    const univName = CFG.university_name || 'جامعة إفريقيا العالمية';
+
+    if ($('#heroTitle')) {
+      const title = CFG.hero_title || 'انتخاب رئيس جمعية الحاسوب';
+      $('#heroTitle').innerHTML = `${esc(title)}<br><span class="hero-brand-accent">${esc(colName)} · ${esc(univName)}</span>`;
+    }
+    if (CFG.hero_subtitle && $('#heroSubtitle')) $('#heroSubtitle').textContent = CFG.hero_subtitle;
+
     $$('.brand-title').forEach(el => el.textContent = assocName);
     $$('.brand-sub').forEach(el => el.textContent = `${colName} · ${univName}`);
 
-    // 3. الشهادات الرسمية
-    if ($('#certUnivName')) $('#certUnivName').textContent = 'جمهورية السودان · ' + (CFG.university_name || 'جامعة إفريقيا العالمية');
-    if ($('#certColName')) $('#certColName').textContent = (CFG.college_name || 'كلية دراسات الحاسوب') + ' – أمانة الشؤون العلمية والطلابية';
+    if ($('#certUnivName')) $('#certUnivName').textContent = 'جمهورية السودان · ' + univName;
+    if ($('#certColName')) $('#certColName').textContent = colName + ' – أمانة الشؤون العلمية والطلابية';
     if ($('#certElecDates')) $('#certElecDates').textContent = (CFG.election_title || 'انتخابات رئاسة جمعية الحاسوب') + (CFG.election_dates ? ' – ' + CFG.election_dates : '');
 
-    // 4. مواعيد الدورة والميثاق والتذييل
     if (CFG.election_dates && $('#pillDates')) $('#pillDates').textContent = CFG.election_dates;
-    if (CFG.president_statement) {
-      const full = $('#presStatementFull');
-      if (full) full.textContent = `«${CFG.president_statement}»`;
-    }
+    if (CFG.president_statement && $('#presStatementFull')) $('#presStatementFull').textContent = `«${CFG.president_statement}»`;
     if ($('#footNote')) {
-      $('#footNote').textContent = CFG.footer_note || `${assocName} – ${colName}، ${CFG.university_name || 'جامعة إفريقيا العالمية'}. المنصة التقنية الرسمية للاقتراع الرئاسي المشفّر.`;
+      $('#footNote').textContent = CFG.footer_note || `${assocName} – ${colName}، ${univName}. المنصة التقنية الرسمية للاقتراع الرئاسي المشفّر.`;
     }
 
-    // 5. شريط التنبيه والإعلان الرئاسي العاجل
+    // تحديث شريط الدفعات المسموحة في نموذج الاقتراع وإعادة فحص الحقول
+    if ($('#allowedBatchesHint')) {
+      $('#allowedBatchesHint').textContent = allowedBatchesList().join(' · ') || 'جميع الدفعات المعتمدة';
+    }
+    updateIdBadge('voteId', 'voteIdBadge');
+    updateIdBadge('nomId', 'nomIdBadge');
+
+    // تحديث شريط المراحل في الهيرو
+    $('#ph-nom')?.classList.toggle('on', !!CFG.nominations_open);
+    $('#ph-rev')?.classList.add('on');
+    $('#ph-vote')?.classList.toggle('on', !!CFG.voting_open);
+    $('#ph-res')?.classList.toggle('on', !!CFG.results_public);
+
+    const liveTag = $('#teleLiveTag');
+    if (liveTag) {
+      if (CFG.results_public) liveTag.textContent = 'النتائج معلنة';
+      else if (CFG.voting_open) liveTag.textContent = 'الصندوق مفتوح';
+      else if (CFG.nominations_open) liveTag.textContent = 'الترشيح متاح';
+      else liveTag.textContent = 'قيد المراجعة';
+    }
+
+    // شريط الإعلانات العاجلة
     const banner = $('#urgentBanner');
     if (banner) {
       const isBannerOn = CFG.banner_enabled === '1' || CFG.banner_enabled === 1 || CFG.banner_enabled === true;
@@ -267,26 +329,26 @@ async function loadConfig() {
       }
     }
 
-    // 6. قنوات الدعم والتواصل
+    // الدعم
     if (CFG.support_whatsapp && $('#supportWaLink')) {
       const cleanWa = String(CFG.support_whatsapp).replace(/[^\d+]/g, '');
       $('#supportWaLink').href = `https://wa.me/${cleanWa.replace('+', '')}?text=${encodeURIComponent('السلام عليكم، استفسار بخصوص انتخابات جمعية الحاسوب')}`;
-      const waTxt = $('#supportWaText');
-      if (waTxt) waTxt.textContent = CFG.support_whatsapp;
+      if ($('#supportWaText')) $('#supportWaText').textContent = CFG.support_whatsapp;
     }
     if (CFG.support_email && $('#supportMailLink')) {
       $('#supportMailLink').href = `mailto:${CFG.support_email}`;
-      const mailTxt = $('#supportMailText');
-      if (mailTxt) mailTxt.textContent = CFG.support_email;
+      if ($('#supportMailText')) $('#supportMailText').textContent = CFG.support_email;
     }
 
-    // 7. تحديث تبويبات الفلترة للدفعات
+    updateDynamicVoteRulesUI();
     renderCandidateChips();
 
-    // 8. إغلاق / فتح الاقتراع والترشيح ديناميكياً وبدون إتلاف النموذج في الـ DOM
+    // بوابة الترشيح غير الإتلافية
     const nomNotice = $('#nominateLockedNotice');
     const nomForm = $('#nominateForm');
-    if (nomNotice && nomForm) {
+    const nomSuccess = $('#nominateSuccessContainer');
+    const isNomSuccessOpen = nomSuccess && nomSuccess.style.display === 'block';
+    if (nomNotice && nomForm && !isNomSuccessOpen) {
       if (!CFG.nominations_open) {
         nomNotice.style.display = 'block';
         nomForm.style.display = 'none';
@@ -296,6 +358,7 @@ async function loadConfig() {
       }
     }
 
+    // بوابة الاقتراع غير الإتلافية
     const voteNotice = $('#voteLockedNotice');
     const voteWizard = $('#voteWizard');
     if (voteNotice && voteWizard && !getLocalVoted()) {
@@ -308,35 +371,19 @@ async function loadConfig() {
       }
     }
 
-    // 9. تحديث النتائج فورياً وفق وضع النتائج العام
     loadResults();
-
     startCountdown(CFG.voting_deadline);
+    checkVoteBtn();
   } catch (err) {
     console.warn('loadConfig fallback:', err);
   }
 }
-if ($('#dismissBanner')) {
-  $('#dismissBanner').addEventListener('click', () => {
-    const b = $('#urgentBanner');
-    if (b) b.style.display = 'none';
-  });
-}
 
-function lockSection(id, title, msg) {
-  const notice = $('#' + id + 'LockedNotice');
-  const target = id === 'vote' ? $('#voteWizard') : $('#' + id + 'Form');
-  if (notice && target && !getLocalVoted()) {
-    notice.style.display = 'block';
-    target.style.display = 'none';
-    const tEl = $('#' + id + 'LockedTitle');
-    const mEl = $('#' + id + 'LockedMsg');
-    if (tEl && title) tEl.textContent = title;
-    if (mEl && msg) mEl.textContent = msg;
-  }
-}
+$('#dismissBanner')?.addEventListener('click', () => {
+  if ($('#urgentBanner')) $('#urgentBanner').style.display = 'none';
+});
 
-/* إحصاءات عامة */
+/* ---------------- الإحصاءات العامة ---------------- */
 let PUBLIC_STATS = { candidates: 0, votes: 0, byBatch: [], results_public: false };
 async function loadStats() {
   try {
@@ -346,29 +393,28 @@ async function loadStats() {
     if ($('#stVotes')) {
       if (s.results_public) {
         $('#stVotes').textContent = s.votes;
-        const lbl = $('#stVotesLabel');
-        if (lbl) lbl.textContent = 'صوت أمانة مسجّل';
+        if ($('#stVotesLabel')) $('#stVotesLabel').textContent = 'صوت أمانة مسجّل';
       } else {
         $('#stVotes').textContent = 'سجل مشفّر';
-        const lbl = $('#stVotesLabel');
-        if (lbl) lbl.textContent = 'اقتراع مؤمّن دستوريّاً';
+        if ($('#stVotesLabel')) $('#stVotesLabel').textContent = 'اقتراع مؤمّن';
       }
     }
-  } catch { /* ignore */ }
+  } catch {}
 }
 
 /* ============================================================
-   المرشحون + البحث والفلترة
+   دليل المرشحين + الفرز + أداة المقارنة
    ============================================================ */
 let CANDIDATES = [];
 let candBatch = 'all';
 let candQuery = '';
+let candSort = 'newest';
+let COMPARE_IDS = [];
 
 function renderCandidateChips() {
   const box = $('#candChips');
   if (!box) return;
-  const cfgBatches = (CFG.allowed_batches || 'ST20, ST21, ST22')
-    .split(',').map(s => s.trim().toUpperCase()).filter(Boolean);
+  const cfgBatches = allowedBatchesList();
   const candBatches = [...new Set(CANDIDATES.map(c => c.batch).filter(Boolean))];
   const allBatches = [...new Set([...cfgBatches, ...candBatches])].sort();
 
@@ -385,11 +431,12 @@ async function loadCandidates() {
   try {
     const data = await api('/api/candidates');
     CANDIDATES = data.candidates || [];
+    COMPARE_IDS = COMPARE_IDS.filter(id => CANDIDATES.some(c => c.id === id));
+    updateCompareDock();
     renderCandidateChips();
     renderCandidateGrid();
     renderPicks();
 
-    // رابط مباشر لمرشح: /?c=ID
     const deep = new URLSearchParams(location.search).get('c');
     if (deep) {
       const c = CANDIDATES.find(x => String(x.id) === String(deep));
@@ -401,14 +448,19 @@ async function loadCandidates() {
 }
 
 function filteredCandidates() {
-  return CANDIDATES.filter(c => {
+  const list = CANDIDATES.filter(c => {
     if (candBatch !== 'all' && c.batch !== candBatch) return false;
     if (!candQuery) return true;
     const q = candQuery.toLowerCase();
     return (c.name || '').toLowerCase().includes(q) ||
       (c.department || '').toLowerCase().includes(q) ||
+      (c.motto || '').toLowerCase().includes(q) ||
       (c.university_id || '').toLowerCase().includes(q);
   });
+  if (candSort === 'oldest') return list.slice().reverse();
+  if (candSort === 'name') return list.slice().sort((a, b) => (a.name || '').localeCompare(b.name || '', 'ar'));
+  if (candSort === 'batch') return list.slice().sort((a, b) => (a.batch || '').localeCompare(b.batch || ''));
+  return list;
 }
 
 function renderCandidateGrid() {
@@ -416,15 +468,17 @@ function renderCandidateGrid() {
   if (!grid) return;
   const list = filteredCandidates();
   if (!CANDIDATES.length) {
-    grid.innerHTML = `<div class="empty"><b>لا يوجد مرشحون معتمدون حتى الآن</b>
-      كن أول من يترشّح لرئاسة الجمعية بكفاءتك — <a href="#nominate" style="color:var(--brand-700);font-weight:800">أترشّح الآن</a></div>`;
+    grid.innerHTML = `<div class="empty" style="grid-column:1/-1"><b>لا يوجد مرشحون معتمدون حتى الآن</b>
+      كن أول من يترشّح لرئاسة الجمعية بكفاءتك — <a href="#nominate" style="color:var(--brand);font-weight:800">أترشّح الآن</a></div>`;
     return;
   }
   if (!list.length) {
-    grid.innerHTML = `<div class="empty"><b>لا نتائج مطابقة للبحث</b>جرّب اسماً أو دفعة أخرى.</div>`;
+    grid.innerHTML = `<div class="empty" style="grid-column:1/-1"><b>لا نتائج مطابقة للبحث</b>جرّب اسماً أو دفعة أخرى.</div>`;
     return;
   }
-  grid.innerHTML = list.map(c => `
+  grid.innerHTML = list.map(c => {
+    const inCmp = COMPARE_IDS.includes(c.id);
+    return `
     <article class="cand reveal in">
       <div class="cand-top">
         <span class="cand-verified">✓ معتمد بالقسم</span>
@@ -437,6 +491,7 @@ function renderCandidateGrid() {
           <span>🎓 ${esc(c.university_id)}</span>
           ${c.department ? `<span>💻 ${esc(c.department)}</span>` : ''}
         </div>
+        ${c.motto ? `<div class="cand-motto">«${esc(c.motto)}»</div>` : ''}
         <div class="cand-item">
           <b>المؤهلات العلمية</b>
           ${esc((c.qualifications || '').slice(0, 110))}${(c.qualifications || '').length > 110 ? '…' : ''}
@@ -446,60 +501,130 @@ function renderCandidateGrid() {
           ${esc((c.experience || '').slice(0, 110))}${(c.experience || '').length > 110 ? '…' : ''}
         </div>
         <div class="cand-actions">
-          <button class="btn btn-ghost btn-sm" data-detail="${c.id}">عرض الملف والرؤية</button>
-          <button class="btn btn-primary btn-sm" data-vote="${c.id}">صوّت له</button>
-          <button class="icon-btn" data-share="${c.id}" title="مشاركة" aria-label="مشاركة ملف المرشح">
+          <button type="button" class="btn btn-ghost btn-sm" data-detail="${c.id}">الملف والرؤية</button>
+          <button type="button" class="btn btn-primary btn-sm" data-vote="${c.id}">صوّت له</button>
+          <button type="button" class="icon-btn cand-cmp-btn ${inCmp ? 'on' : ''}" data-cmp="${c.id}" title="${inCmp ? 'إزالة من المقارنة' : 'إضافة للمقارنة'}" aria-label="إضافة للمقارنة">
+            <svg viewBox="0 0 24 24"><path d="M16 3h5v5"/><path d="M8 3H3v5"/><path d="M12 22v-8.3a4 4 0 0 0-1.17-2.83L3 3"/><path d="m15 9 6-6"/></svg>
+          </button>
+          <button type="button" class="icon-btn" data-share="${c.id}" title="مشاركة" aria-label="مشاركة ملف المرشح">
             <svg viewBox="0 0 24 24"><circle cx="18" cy="5" r="2.6"/><circle cx="6" cy="12" r="2.6"/><circle cx="18" cy="19" r="2.6"/><path d="m8.3 10.8 7.4-4.3M8.3 13.2l7.4 4.3"/></svg>
           </button>
         </div>
       </div>
-    </article>`).join('');
+    </article>`;
+  }).join('');
 }
 
-const candSearchInput = $('#candSearch');
-if (candSearchInput) {
-  candSearchInput.addEventListener('input', e => {
-    candQuery = e.target.value.trim();
-    renderCandidateGrid();
-  });
-}
+$('#candSearch')?.addEventListener('input', e => { candQuery = e.target.value.trim(); renderCandidateGrid(); });
+$('#candSort')?.addEventListener('change', e => { candSort = e.target.value; renderCandidateGrid(); });
+$('#candChips')?.addEventListener('click', e => {
+  const b = e.target.closest('.chip-btn');
+  if (!b) return;
+  $$('#candChips .chip-btn').forEach(x => x.classList.remove('on'));
+  b.classList.add('on');
+  candBatch = b.dataset.batch;
+  renderCandidateGrid();
+});
 
-const candChips = $('#candChips');
-if (candChips) {
-  candChips.addEventListener('click', e => {
-    const b = e.target.closest('.chip-btn');
-    if (!b) return;
-    $$('#candChips .chip-btn').forEach(x => x.classList.remove('on'));
-    b.classList.add('on');
-    candBatch = b.dataset.batch;
-    renderCandidateGrid();
-  });
-}
-
-const candGrid = $('#candGrid');
-if (candGrid) {
-  candGrid.addEventListener('click', e => {
-    const d = e.target.closest('[data-detail]');
-    const v = e.target.closest('[data-vote]');
-    const s = e.target.closest('[data-share]');
-    if (d) openModal(+d.dataset.detail);
-    if (s) {
-      const c = CANDIDATES.find(x => x.id === +s.dataset.share);
-      if (c) shareCandidate(c);
+function toggleCompare(id) {
+  const idx = COMPARE_IDS.indexOf(id);
+  if (idx >= 0) {
+    COMPARE_IDS.splice(idx, 1);
+  } else {
+    if (COMPARE_IDS.length >= 3) {
+      toast('يمكن مقارنة 3 مرشحين كحد أقصى في وقت واحد', 'err');
+      return;
     }
-    if (v) {
-      selectPick(+v.dataset.vote);
-      if (!step1Valid()) {
-        goVoteStep(1);
-        toast('تم اختيار المرشح، اكتب بياناتك الجامعية أولاً لإكمال التصويت', 'ok');
-      } else {
-        goVoteStep(3);
-      }
-      const voteSec = document.getElementById('vote');
-      if (voteSec) voteSec.scrollIntoView({ behavior: 'smooth' });
-    }
-  });
+    COMPARE_IDS.push(id);
+  }
+  updateCompareDock();
+  renderCandidateGrid();
 }
+
+function updateCompareDock() {
+  const dock = $('#compareDock');
+  const lbl = $('#compareDockLabel');
+  if (!dock || !lbl) return;
+  if (COMPARE_IDS.length === 0) {
+    dock.classList.remove('on');
+  } else {
+    dock.classList.add('on');
+    lbl.textContent = `مقارنة (${COMPARE_IDS.length} من 3 مرشحين)`;
+    const openBtn = $('#compareOpenBtn');
+    if (openBtn) openBtn.disabled = COMPARE_IDS.length < 2;
+  }
+}
+
+function openCompareModal() {
+  const selected = COMPARE_IDS.map(id => CANDIDATES.find(c => c.id === id)).filter(Boolean);
+  if (selected.length < 2) {
+    toast('اختر مرشحين اثنين على الأقل للمقارنة', 'err');
+    return;
+  }
+  const wrap = $('#compareTableWrap');
+  if (!wrap) return;
+  wrap.innerHTML = `
+    <table class="compare-table">
+      <thead>
+        <tr>
+          <th>المعيار</th>
+          ${selected.map(c => `<td><b style="font-size:15px;color:var(--brand)">${esc(c.name)}</b><br><small style="color:var(--text-secondary)">${esc(c.batch)} · ${esc(c.department || 'الحاسوب')}</small></td>`).join('')}
+        </tr>
+      </thead>
+      <tbody>
+        <tr><th>الشعار الانتخابي</th>${selected.map(c => `<td>${c.motto ? '«' + esc(c.motto) + '»' : '—'}</td>`).join('')}</tr>
+        <tr><th>المؤهلات العلمية</th>${selected.map(c => `<td>${esc(c.qualifications || '—')}</td>`).join('')}</tr>
+        <tr><th>الخبرات القيادية</th>${selected.map(c => `<td>${esc(c.experience || '—')}</td>`).join('')}</tr>
+        <tr><th>الرؤية وخطة العمل</th>${selected.map(c => `<td>${esc(c.achievements || '—')}</td>`).join('')}</tr>
+        <tr><th>القرار</th>${selected.map(c => `<td><button type="button" class="btn btn-primary btn-sm" data-cmpvote="${c.id}">اختيار للتصويت</button></td>`).join('')}</tr>
+      </tbody>
+    </table>`;
+  $('#compareModal')?.classList.add('open');
+  document.body.style.overflow = 'hidden';
+}
+
+function closeCompareModal() {
+  $('#compareModal')?.classList.remove('open');
+  document.body.style.overflow = '';
+}
+
+$('#compareOpenBtn')?.addEventListener('click', openCompareModal);
+$('#compareClearBtn')?.addEventListener('click', () => { COMPARE_IDS = []; updateCompareDock(); renderCandidateGrid(); });
+$('#cmpClose')?.addEventListener('click', closeCompareModal);
+$('#cmpClose2')?.addEventListener('click', closeCompareModal);
+$('#compareModal')?.addEventListener('click', e => {
+  if (e.target.id === 'compareModal') closeCompareModal();
+  const v = e.target.closest('[data-cmpvote]');
+  if (v) {
+    closeCompareModal();
+    selectAndJumpToVote(+v.dataset.cmpvote);
+  }
+});
+
+function selectAndJumpToVote(candId) {
+  selectPick(candId);
+  if (!step1Valid()) {
+    goVoteStep(1);
+    toast('تم اختيار المرشح، أدخل بياناتك الجامعية أولاً لإكمال التصويت', 'ok');
+  } else {
+    goVoteStep(3);
+  }
+  document.getElementById('vote')?.scrollIntoView({ behavior: 'smooth' });
+}
+
+$('#candGrid')?.addEventListener('click', e => {
+  const d = e.target.closest('[data-detail]');
+  const v = e.target.closest('[data-vote]');
+  const s = e.target.closest('[data-share]');
+  const cmp = e.target.closest('[data-cmp]');
+  if (d) openModal(+d.dataset.detail);
+  if (cmp) toggleCompare(+cmp.dataset.cmp);
+  if (s) {
+    const c = CANDIDATES.find(x => x.id === +s.dataset.share);
+    if (c) shareCandidate(c);
+  }
+  if (v) selectAndJumpToVote(+v.dataset.vote);
+});
 
 async function shareCandidate(c) {
   const url = `${location.origin}/?c=${c.id}`;
@@ -511,64 +636,57 @@ async function shareCandidate(c) {
     await navigator.clipboard.writeText(url);
     toast('تم نسخ رابط ملف المرشح بنجاح', 'ok');
   } catch {
-    prompt('انسخ الرابط:', url);
+    toast('تعذّر النسخ التلقائي — الرابط في شريط المتصفح', 'err');
   }
 }
 
-/* ---------------- مودال المرشح ---------------- */
+/* ---------------- مودال تفاصيل المرشح ---------------- */
 let modalCandId = null;
 function openModal(id) {
   const c = CANDIDATES.find(x => x.id === id);
   if (!c) return;
   modalCandId = id;
   $('#mName').textContent = c.name;
-  $('#mMeta').innerHTML = `${esc(c.university_id)} · ${esc(c.batch)}${c.department ? ' · ' + esc(c.department) : ''} <span style="display:inline-block;background:rgba(255,255,255,.22);border:1px solid rgba(255,255,255,.35);padding:2px 10px;border-radius:99px;font-size:.74rem;font-weight:700;margin-inline-start:6px">⚖️ أقسم بالله العظيم</span>`;
+  $('#mMeta').innerHTML = `${esc(c.university_id)} · ${esc(c.batch)}${c.department ? ' · ' + esc(c.department) : ''} <span style="display:inline-block;background:var(--brand-surface);border:1px solid var(--brand-border);color:var(--brand);padding:2px 10px;border-radius:99px;font-size:.74rem;font-weight:700;margin-inline-start:6px">⚖️ أقسم بالله العظيم</span>`;
+  const mottoEl = $('#mMotto');
+  if (mottoEl) {
+    if (c.motto) { mottoEl.textContent = `«${c.motto}»`; mottoEl.style.display = 'block'; }
+    else { mottoEl.style.display = 'none'; }
+  }
   $('#mQual').textContent = c.qualifications || 'لم تُذكر مؤهلات تفصيلية';
   $('#mExp').textContent = c.experience || 'لم تُذكر خبرات سابقة';
   $('#mAch').textContent = c.achievements || 'لم تُذكر رؤية أو خطة عمل مسبقة';
-  $('#candModal').classList.add('open');
+  $('#candModal')?.classList.add('open');
   document.body.style.overflow = 'hidden';
 }
 function closeModal() {
-  $('#candModal').classList.remove('open');
+  $('#candModal')?.classList.remove('open');
   document.body.style.overflow = '';
 }
-if ($('#modalClose')) $('#modalClose').addEventListener('click', closeModal);
-if ($('#modalClose2')) $('#modalClose2').addEventListener('click', closeModal);
-if ($('#candModal')) $('#candModal').addEventListener('click', e => { if (e.target.id === 'candModal') closeModal(); });
-if ($('#modalVote')) {
-  $('#modalVote').addEventListener('click', () => {
-    closeModal();
-    selectPick(modalCandId);
-    if (!step1Valid()) {
-      goVoteStep(1);
-      toast('تم اختيار المرشح، اكتب بياناتك الجامعية أولاً لإكمال التصويت', 'ok');
-    } else {
-      goVoteStep(3);
-    }
-    const voteSec = document.getElementById('vote');
-    if (voteSec) voteSec.scrollIntoView({ behavior: 'smooth' });
-  });
-}
-if ($('#modalShare')) {
-  $('#modalShare').addEventListener('click', () => {
-    const c = CANDIDATES.find(x => x.id === modalCandId);
-    if (c) shareCandidate(c);
-  });
-}
-addEventListener('keydown', e => { if (e.key === 'Escape') { closeModal(); closeConfirm(); } });
+$('#modalClose')?.addEventListener('click', closeModal);
+$('#modalClose2')?.addEventListener('click', closeModal);
+$('#candModal')?.addEventListener('click', e => { if (e.target.id === 'candModal') closeModal(); });
+$('#modalVote')?.addEventListener('click', () => {
+  closeModal();
+  if (modalCandId) selectAndJumpToVote(modalCandId);
+});
+$('#modalShare')?.addEventListener('click', () => {
+  const c = CANDIDATES.find(x => x.id === modalCandId);
+  if (c) shareCandidate(c);
+});
+addEventListener('keydown', e => {
+  if (e.key === 'Escape') { closeModal(); closeCompareModal(); closeConfirm(); }
+});
 
 /* ============================================================
-   معالج التصويت الدستوري بالأمانة
+   معالج التصويت الدستوري (3 خطوات + فحص أهلية حي + QR)
    ============================================================ */
 let wizStep = 1;
 let voteConfirmed = false;
 
 function setWizBar(pct) {
-  const bar = $('#wizBar');
-  if (bar) bar.style.width = pct + '%';
-  const roleBar = $('.wiz-bar');
-  if (roleBar) roleBar.setAttribute('aria-valuenow', String(pct));
+  if ($('#wizBar')) $('#wizBar').style.width = pct + '%';
+  $('.wiz-bar')?.setAttribute('aria-valuenow', String(pct));
 }
 
 function goVoteStep(n) {
@@ -586,7 +704,7 @@ function goVoteStep(n) {
 function step1Valid() {
   const name = ($('#voteForm [name=voter_name]') || {}).value || '';
   const uid = normId($('#voteId') ? $('#voteId').value : '');
-  return name.trim().length >= 3 && ID_RE.test(uid);
+  return name.trim().length >= 3 && isValidId(uid);
 }
 
 function pickedCandidate() {
@@ -607,62 +725,90 @@ function fillSummary() {
     <div class="summary-row"><span>المرشح المختار:</span><b>${esc(c ? c.name + ' (' + c.batch + ')' : 'لم يتم الاختيار بعد')}</b></div>`;
 }
 
-if ($('#wizNext1')) {
-  $('#wizNext1').addEventListener('click', () => {
-    if (!step1Valid()) {
-      toast('أدخل اسمك كاملاً ورقمك الجامعي الصالح أولاً', 'err');
-      const f = $('#voteForm [name=voter_name]');
-      if (f.value.trim().length < 3) f.focus(); else if ($('#voteId')) $('#voteId').focus();
+$('#wizNext1')?.addEventListener('click', async () => {
+  if (!step1Valid()) {
+    toast('أدخل اسمك كاملاً ورقمك الجامعي الصالح وفق الدفعات المعتمدة أولاً', 'err');
+    const f = $('#voteForm [name=voter_name]');
+    if (f && f.value.trim().length < 3) f.focus();
+    else $('#voteId')?.focus();
+    return;
+  }
+  const uid = normId($('#voteId').value);
+  const local = getLocalVoted();
+  if (local && local.uid === uid) {
+    renderVotedState(local);
+    toast('لقد قمت بالتصويت مسبقاً بهذا الرقم الجامعي', 'err');
+    return;
+  }
+
+  // فحص حي مع الخادم للتأكد من عدم التصويت المسبق بالرقم الجامعي
+  const btn = $('#wizNext1');
+  const pill = $('#voteEligPill');
+  const orig = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = 'جارِ فحص الأهلية…';
+  try {
+    const elig = await api('/api/check-eligibility?id=' + encodeURIComponent(uid));
+    if (!elig.valid) {
+      if (pill) { pill.className = 'elig-pill warn'; pill.textContent = '✗ الرقم الجامعي خارج الدفعات المصرح لها حالياً'; }
+      toast('الرقم الجامعي غير مصرح له بالاقتراع', 'err');
       return;
     }
-    // فحص ما إذا كان هذا الرقم قد صوّت محلياً مسبقاً
-    const uid = normId($('#voteId').value);
-    const local = getLocalVoted();
-    if (local && local.uid === uid) {
-      renderVotedState(local);
-      toast('لقد قمت بالتصويت مسبقاً بهذا الرقم الجامعي', 'err');
+    if (elig.alreadyVoted) {
+      if (pill) { pill.className = 'elig-pill warn'; pill.textContent = '⛔ هذا الرقم الجامعي أدلى بصوته بالفعل ولا يمكن تكرار الاقتراع.'; }
+      toast('هذا الرقم الجامعي صوّت مسبقاً ولا يمكن التصويت مرتين', 'err');
       return;
     }
+    if (pill) { pill.className = 'elig-pill ok'; pill.textContent = `✓ طالب مؤهل للانتخاب (${elig.batch})`; }
     goVoteStep(2);
-  });
-}
+  } catch {
+    goVoteStep(2);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = orig;
+  }
+});
 
-if ($('#wizBack2')) $('#wizBack2').addEventListener('click', () => goVoteStep(1));
-if ($('#wizNext2')) {
-  $('#wizNext2').addEventListener('click', () => {
-    if (!step1Valid()) { toast('أكمل بياناتك أولاً', 'err'); goVoteStep(1); return; }
-    if (!pickedCandidate()) { toast('اختر المرشح الذي تريد التصويت له', 'err'); return; }
-    goVoteStep(3);
-  });
-}
-if ($('#wizBack3')) $('#wizBack3').addEventListener('click', () => goVoteStep(2));
+$('#wizBack2')?.addEventListener('click', () => goVoteStep(1));
+$('#wizNext2')?.addEventListener('click', () => {
+  if (!step1Valid()) { toast('أكمل بياناتك أولاً', 'err'); goVoteStep(1); return; }
+  if (!pickedCandidate()) { toast('اختر المرشح الذي تريد التصويت له', 'err'); return; }
+  goVoteStep(3);
+});
+$('#wizBack3')?.addEventListener('click', () => goVoteStep(2));
 
-/* ربط حقول الأرقام الجامعية بشارات التحقق */
-function bindIdField(inputId, badgeId) {
+function updateIdBadge(inputId, badgeId) {
   const input = $('#' + inputId), badge = $('#' + badgeId);
   if (!input || !badge) return;
-  const upd = () => {
-    const v = normId(input.value);
-    input.value = v;
-    if (!v) {
-      badge.textContent = 'الرقم الجامعي للطالب';
-      badge.className = 'id-badge';
-    } else if (ID_RE.test(v)) {
-      badge.textContent = '✓ رقم جامعي صالح ومسجّل';
-      badge.className = 'id-badge ok';
-    } else {
-      badge.textContent = '✗ رقم جامعي غير صالح أو غير معتمد';
-      badge.className = 'id-badge bad';
-    }
+  const v = normId(input.value);
+  if (input.value !== v) input.value = v;
+  if (!v) {
+    badge.textContent = `صيغة معتمدة: ${allowedBatchesList().join(' / ')}`;
+    badge.className = 'id-badge';
+    if (inputId === 'voteId' && $('#voteEligPill')) $('#voteEligPill').className = 'elig-pill';
+  } else if (isValidId(v)) {
+    const b = detectBatch(v);
+    badge.textContent = `✓ رقم جامعي صالح (${b})`;
+    badge.className = 'id-badge ok';
+  } else {
+    badge.textContent = `✗ يجب أن يبدأ الرقم بأحد الدفعات: ${allowedBatchesList().join(', ')}`;
+    badge.className = 'id-badge bad';
+  }
+}
+
+function bindIdField(inputId, badgeId) {
+  const input = $('#' + inputId);
+  if (!input) return;
+  input.addEventListener('input', () => {
+    updateIdBadge(inputId, badgeId);
     checkVoteBtn();
-  };
-  input.addEventListener('input', upd);
-  upd();
+  });
+  updateIdBadge(inputId, badgeId);
 }
 bindIdField('nomId', 'nomIdBadge');
 bindIdField('voteId', 'voteIdBadge');
 
-/* قائمة اختيار المرشح */
+/* قائمة اختيار المرشح داخل الخطوة 2 */
 function renderPicks() {
   const box = $('#pickList');
   if (!box) return;
@@ -670,13 +816,20 @@ function renderPicks() {
     box.innerHTML = `<div class="empty"><b>لا يوجد مرشحون معتمدون بعد</b>ستظهر القائمة فور اعتماد الترشيحات</div>`;
     return;
   }
-  box.innerHTML = CANDIDATES.map(c => `
-    <label class="pick" data-pick="${c.id}">
-      <input type="radio" name="candidate_id" value="${c.id}">
+  const prevSel = $('#pickList input:checked')?.value;
+  box.innerHTML = CANDIDATES.map(c => {
+    const sel = String(prevSel) === String(c.id);
+    return `
+    <label class="pick ${sel ? 'sel' : ''}" data-pick="${c.id}">
+      <input type="radio" name="candidate_id" value="${c.id}" ${sel ? 'checked' : ''}>
       <span class="radio"></span>
-      <b>${esc(c.name)}</b>
-      <span>${esc(c.batch)}${c.department ? ' · ' + esc(c.department) : ''}</span>
-    </label>`).join('');
+      <div class="pick-main">
+        <b>${esc(c.name)}</b>
+        ${c.motto ? `<small>«${esc(c.motto)}»</small>` : ''}
+      </div>
+      <span class="pick-badge">${esc(c.batch)}${c.department ? ' · ' + esc(c.department) : ''}</span>
+    </label>`;
+  }).join('');
 
   $$('#pickList .pick').forEach(p => p.addEventListener('change', () => {
     $$('#pickList .pick').forEach(x => x.classList.remove('sel'));
@@ -694,11 +847,16 @@ function checkVoteBtn() {
   const btn = $('#voteBtn');
   const next2 = $('#wizNext2');
   const picked = $('#pickList input:checked');
-  const oath = $('#oathCheck') && $('#oathCheck').checked;
-  const idOk = $('#voteId') && ID_RE.test(normId($('#voteId').value));
+  const reqOath = CFG.require_oath !== false;
+  const reqReason = CFG.require_reason !== false;
+  const oath = !reqOath || ($('#oathCheck') && $('#oathCheck').checked);
+  const idOk = $('#voteId') && isValidId($('#voteId').value);
   const reasonVal = $('#voteReason') ? $('#voteReason').value.trim() : '';
-  const reasonOk = reasonVal.length >= 5;
+  const reasonOk = !reqReason || reasonVal.length >= 5;
 
+  if ($('#voteReasonCount') && $('#voteReason')) {
+    $('#voteReasonCount').textContent = `${$('#voteReason').value.length} / 1500`;
+  }
   if (btn) btn.disabled = !(picked && oath && idOk && step1Valid() && reasonOk);
   if (next2) next2.disabled = !picked;
 }
@@ -706,18 +864,14 @@ function checkVoteBtn() {
 document.addEventListener('change', e => {
   if (e.target.id === 'oathCheck') checkVoteBtn();
 });
-if ($('#voteReason')) {
-  $('#voteReason').addEventListener('input', checkVoteBtn);
-}
+$('#voteReason')?.addEventListener('input', checkVoteBtn);
 
-if ($('#pickSearch')) {
-  $('#pickSearch').addEventListener('input', e => {
-    const q = e.target.value.trim().toLowerCase();
-    $$('#pickList .pick').forEach(p => {
-      p.style.display = !q || p.textContent.toLowerCase().includes(q) ? '' : 'none';
-    });
+$('#pickSearch')?.addEventListener('input', e => {
+  const q = e.target.value.trim().toLowerCase();
+  $$('#pickList .pick').forEach(p => {
+    p.style.display = !q || p.textContent.toLowerCase().includes(q) ? '' : 'none';
   });
-}
+});
 
 /* ---------------- مودال التأكيد النهائي ---------------- */
 function openConfirm() {
@@ -727,58 +881,55 @@ function openConfirm() {
   $('#cfName').textContent = $('#voteForm [name=voter_name]').value.trim();
   $('#cfId').textContent = normId($('#voteId').value);
   $('#cfCand').textContent = `${c.name} (${c.batch})`;
-  $('#cfReason').textContent = reason.length > 60 ? reason.slice(0, 60) + '…' : reason;
-  $('#confirmModal').classList.add('open');
+  $('#cfReason').textContent = reason ? (reason.length > 60 ? reason.slice(0, 60) + '…' : reason) : 'غير مطلوب بهذه الدورة';
+  $('#confirmModal')?.classList.add('open');
   document.body.style.overflow = 'hidden';
 }
 function closeConfirm() {
-  $('#confirmModal').classList.remove('open');
+  $('#confirmModal')?.classList.remove('open');
   document.body.style.overflow = '';
   voteConfirmed = false;
 }
-if ($('#cfCancel')) $('#cfCancel').addEventListener('click', closeConfirm);
-if ($('#confirmModal')) $('#confirmModal').addEventListener('click', e => { if (e.target.id === 'confirmModal') closeConfirm(); });
-if ($('#cfConfirm')) {
-  $('#cfConfirm').addEventListener('click', () => {
-    voteConfirmed = true;
-    $('#confirmModal').classList.remove('open');
-    document.body.style.overflow = '';
-    $('#voteForm').requestSubmit();
-  });
-}
+$('#cfCancel')?.addEventListener('click', closeConfirm);
+$('#confirmModal')?.addEventListener('click', e => { if (e.target.id === 'confirmModal') closeConfirm(); });
+$('#cfConfirm')?.addEventListener('click', () => {
+  voteConfirmed = true;
+  $('#confirmModal')?.classList.remove('open');
+  document.body.style.overflow = '';
+  $('#voteForm').requestSubmit();
+});
 
 /* ============================================================
-   إرسال التصويت وحالة الناخب (LOCKOUT & CERTIFICATE)
+   إرسال التصويت وشهادة الإيصال + QR Code (بدون إتلاف الـ DOM)
    ============================================================ */
 function getLocalVoted() {
-  try {
-    return JSON.parse(localStorage.getItem('csa_voted_user') || 'null');
-  } catch { return null; }
+  try { return JSON.parse(localStorage.getItem('csa_voted_user') || 'null'); } catch { return null; }
 }
 
 window.printCertifiedBallot = function(customData) {
   const d = customData || getLocalVoted() || {};
-  const univ = (CFG && CFG.university_name) || 'جامعة إفريقيا العالمية';
-  const col = (CFG && CFG.college_name) || 'كلية دراسات الحاسوب';
-  const elec = (CFG && CFG.election_dates) || 'انتخابات رئاسة جمعية الحاسوب – الدورة الدستورية 2026';
+  const univ = CFG.university_name || 'جامعة إفريقيا العالمية';
+  const col = CFG.college_name || 'كلية دراسات الحاسوب';
+  const elec = CFG.election_dates || 'انتخابات رئاسة جمعية الحاسوب – الدورة الدستورية';
 
   if ($('#certUnivName')) $('#certUnivName').textContent = 'جمهورية السودان · ' + univ;
   if ($('#certColName')) $('#certColName').textContent = col + ' – أمانة الشؤون العلمية والطلابية';
   if ($('#certElecDates')) $('#certElecDates').textContent = elec;
 
-  if ($('#certReceiptCode')) $('#certReceiptCode').textContent = d.receipt || 'IUA-VOTE-CONFIRMED';
+  const receiptCode = d.receipt || 'IUA-VOTE-CONFIRMED';
+  if ($('#certReceiptCode')) $('#certReceiptCode').textContent = receiptCode;
   if ($('#certVoterName')) $('#certVoterName').textContent = d.name || d.voter_name || d.voter_masked || 'طالب مصوّت معتمد';
   if ($('#certVoterUid')) $('#certVoterUid').textContent = d.uid || d.university_id || (d.batch ? d.batch + '•••' : '—');
-  if ($('#certVoterBatch')) $('#certVoterBatch').textContent = d.batch || (d.uid ? d.uid.slice(0, 4) : 'مؤهل');
+  if ($('#certVoterBatch')) $('#certVoterBatch').textContent = d.batch || (d.uid ? detectBatch(d.uid) : 'مؤهل');
   if ($('#certFacultyName')) $('#certFacultyName').textContent = col + ' (' + univ + ')';
   if ($('#certCandName')) $('#certCandName').textContent = d.candName || d.candidate_name || 'المرشح الرئاسي المعتمد';
   if ($('#certReason')) $('#certReason').textContent = '«' + (d.reason || 'الكفاءة والبرنامج القيادي المعتمد') + '»';
   if ($('#certVoteDate')) $('#certVoteDate').textContent = d.date ? new Date(d.date).toLocaleString('ar-EG') : new Date().toLocaleString('ar-EG');
   if ($('#certCryptHash')) {
-    const raw = String(d.receipt || 'IUA') + String(d.uid || 'CSA');
-    let hash = 0;
-    for (let i = 0; i < raw.length; i++) hash = ((hash << 5) - hash) + raw.charCodeAt(i);
-    $('#certCryptHash').textContent = 'DIGITAL SHA-256 HASH: ' + Math.abs(hash).toString(16).padStart(8, '0') + '-csa-2026-auth';
+    $('#certCryptHash').textContent = d.sig ? `HMAC-SHA256: ${d.sig}` : `REF: ${receiptCode}`;
+  }
+  if ($('#certQrBox')) {
+    $('#certQrBox').innerHTML = renderQrHtml(receiptCode, 96);
   }
 
   document.body.classList.add('printing-cert');
@@ -792,9 +943,18 @@ window.printCertifiedBallot = function(customData) {
 };
 
 function renderVotedState(voterData) {
-  const card = $('#voteCard');
-  if (!card) return;
-  card.innerHTML = `
+  const wrap = $('#voteSuccessContainer');
+  const wiz = $('#voteWizard');
+  const notice = $('#voteLockedNotice');
+  if (!wrap) return;
+  if (wiz) wiz.style.display = 'none';
+  if (notice) notice.style.display = 'none';
+  wrap.style.display = 'block';
+
+  const code = voterData.receipt || 'IUA-VOTE-CONFIRMED';
+  const qrSvg = renderQrHtml(code, 114);
+
+  wrap.innerHTML = `
     <div class="confirm-official-card">
       <div class="confirm-official-head">
         <div class="confirm-check-ring">
@@ -802,185 +962,236 @@ function renderVotedState(voterData) {
         </div>
         <div>
           <h3>تأكيد رسمي: تم قيد صوتك بأمانة</h3>
-          <p>كلية دراسات الحاسوب – جمعية الحاسوب · جامعة إفريقيا العالمية</p>
+          <p>${esc(CFG.college_name || 'كلية دراسات الحاسوب')} – ${esc(CFG.association_name || 'جمعية الحاسوب')}</p>
         </div>
-        <span class="confirm-badge-ok">✓ صوت معتمد رسمياً</span>
+        <span class="confirm-badge-ok">✓ صوت معتمد ومشفّر</span>
       </div>
 
-      <div class="receipt-pill-box">
-        <span class="receipt-label">رمز الإيصال المعتمد في السجل الدستوري</span>
-        <span class="receipt-code">${esc(voterData.receipt || 'IUA-VOTE-CONFIRMED')}</span>
-        <small>احتفظ بهذا الرمز للتحقق من قيد صوتك في أي وقت</small>
+      <div class="receipt-qr-row">
+        ${qrSvg ? `<div class="receipt-qr-box" title="امسح الكود للتحقق المباشر من الصوت">${qrSvg}</div>` : ''}
+        <div class="receipt-pill-box">
+          <span class="receipt-label">رمز الإيصال المعتمد في السجل الدستوري</span>
+          <div class="receipt-code-wrap">
+            <span class="receipt-code">${esc(code)}</span>
+            <button type="button" class="btn btn-ghost btn-sm" id="copyReceiptBtn">نسخ الكود</button>
+          </div>
+          ${voterData.sig ? `<small style="font-family:monospace;color:var(--brand);margin-bottom:4px">HMAC Signature: ${esc(voterData.sig)}</small>` : ''}
+          <small>احتفظ بالإيصال أو امسح رمز QR للتحقق من قيد صوتك في أي وقت.</small>
+        </div>
       </div>
 
       <div class="confirm-data-grid">
         <div class="confirm-data-row"><span>المصوّت:</span><b>${esc(voterData.name)}</b></div>
         <div class="confirm-data-row"><span>الرقم الجامعي:</span><b style="direction:ltr">${esc(voterData.uid)}</b></div>
         <div class="confirm-data-row"><span>المرشح المختار:</span><b>${esc(voterData.candName || 'المرشح المعتمد')}</b></div>
-        <div class="confirm-data-row"><span>معيار الكفاءة والسبب:</span><b>«${esc(voterData.reason || 'الكفاءة والبرنامج القيادي')}»</b></div>
-        <div class="confirm-data-row"><span>قسم الأمانة:</span><b style="color:var(--brand-700)">أُقسم بالله العظيم (مؤدّى) ✓</b></div>
-        <div class="confirm-data-row"><span>تاريخ ووقت الاقتراع:</span><b>${voterData.date ? new Date(voterData.date).toLocaleString('ar-EG') : 'مسجّل رسمياً'}</b></div>
+        <div class="confirm-data-row"><span>معيار الكفاءة:</span><b>«${esc(voterData.reason || 'الضوابط المعتمدة')}»</b></div>
+        <div class="confirm-data-row"><span>تاريخ الاقتراع:</span><b>${voterData.date ? new Date(voterData.date).toLocaleString('ar-EG') : 'مسجّل رسمياً'}</b></div>
+        <div class="confirm-data-row"><span>التحقق الرقمي:</span><b style="color:var(--brand)">مؤكّد التوقيع ✓</b></div>
       </div>
 
       <div class="confirm-notice">
-        🔒 <strong>تم قيد صوتك مشفراً في السجل الرسمي</strong> ولا يمكن الاقتراع مرة أخرى بهذا الرقم الجامعي. تُعرض النتائج الرسمية فور اعتماد إعلانها من رئاسة الجمعية.
+        🔒 <strong>تم قيد صوتك مشفراً في السجل الرسمي</strong> ولا يمكن الاقتراع مرة أخرى بهذا الرقم الجامعي.
       </div>
 
-      <div class="confirm-actions-row" style="flex-wrap:wrap;gap:8px">
-        <button type="button" class="btn btn-primary btn-sm" onclick="window.printCertifiedBallot()" style="display:inline-flex;align-items:center;gap:6px">
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
-          <span>طباعة الإيصال الرسمي (A4)</span>
-        </button>
+      <div class="confirm-actions-row">
+        <button type="button" class="btn btn-primary btn-sm" id="printVoteCertBtn">🖨️ طباعة الشهادة الرسمية (A4)</button>
         <a href="#verify" class="btn btn-ghost btn-sm">تدقيق الإيصال</a>
         <a href="#candidates" class="btn btn-ghost btn-sm">دليل المرشحين</a>
       </div>
     </div>`;
-}
 
-if ($('#voteForm')) {
-  $('#voteForm').addEventListener('submit', async e => {
-    e.preventDefault();
-    const f = e.target, btn = $('#voteBtn');
-    $$('.input,.textarea', f).forEach(x => x.classList.remove('err'));
-
-    const name = f.voter_name.value.trim();
-    const uid = normId(f.university_id.value);
-    const cand = pickedCandidate();
-    const reason = (f.reason ? f.reason.value : '').trim();
-    const oath = $('#oathCheck') && $('#oathCheck').checked;
-
-    if (name.length < 3) {
-      goVoteStep(1); f.voter_name.classList.add('err'); f.voter_name.focus();
-      toast('اكتب اسمك الكامل', 'err'); return;
-    }
-    if (!ID_RE.test(uid)) {
-      goVoteStep(1); f.university_id.classList.add('err'); f.university_id.focus();
-      toast('الرقم الجامعي غير صالح أو غير معتمد للاقتراع', 'err'); return;
-    }
-    if (!cand) { goVoteStep(2); toast('اختر المرشح الذي تريد التصويت له', 'err'); return; }
-    if (reason.length < 5) {
-      goVoteStep(3);
-      if (f.reason) { f.reason.classList.add('err'); f.reason.focus(); }
-      toast('يرجى توضيح سبب اختيارك للمرشح بناءً على الكفاءة والبرنامج (5 أحرف على الأقل)', 'err');
-      return;
-    }
-    if (!oath) {
-      goVoteStep(3);
-      toast('يجب أداء القسم بالله العظيم قبل اعتماد الصوت', 'err');
-      return;
-    }
-
-    // تأكيد نهائي قبل الإرسال
-    if (!voteConfirmed) { openConfirm(); return; }
-
-    const body = {
-      voter_name: name,
-      university_id: uid,
-      candidate_id: cand.id,
-      reason,
-      oath: true
-    };
-
-    btn.disabled = true; btn.textContent = 'جارِ تسجيل صوت الأمانة…';
-    try {
-      const r = await api('/api/vote', { method: 'POST', body });
-      const voterData = {
-        uid,
-        name,
-        candName: cand.name,
-        candBatch: cand.batch,
-        receipt: r.receipt,
-        reason,
-        date: new Date().toISOString()
-      };
-      localStorage.setItem('csa_voted_user', JSON.stringify(voterData));
-      renderVotedState(voterData);
-      const voteSec = document.getElementById('vote');
-      if (voteSec) voteSec.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      toast('شكراً لك! تم تسجيل صوتك بأمانة وشفافية', 'ok');
-      loadStats(); loadResults();
-    } catch (err) {
-      toast(err.message, 'err');
-      btn.disabled = false; btn.textContent = 'تأكيد وتسجيل صوت الأمانة ✓';
-      voteConfirmed = false;
-      if (err.status === 409) {
-        // سبق التصويت
-        const fallbackData = {
-          uid,
-          name,
-          candName: cand.name,
-          candBatch: cand.batch,
-          receipt: 'مسجّل مسبقاً في السجل الدستوري',
-          reason: 'تم تسجيل الصوت مسبقاً',
-          date: new Date().toISOString()
-        };
-        localStorage.setItem('csa_voted_user', JSON.stringify(fallbackData));
-        renderVotedState(fallbackData);
-      }
-    }
+  $('#copyReceiptBtn')?.addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(code); toast('تم نسخ رمز الإيصال بنجاح', 'ok'); } catch {}
   });
+  $('#printVoteCertBtn')?.addEventListener('click', () => window.printCertifiedBallot());
 }
+
+$('#voteForm')?.addEventListener('submit', async e => {
+  e.preventDefault();
+  const f = e.target, btn = $('#voteBtn');
+  $$('.input,.textarea', f).forEach(x => x.classList.remove('err'));
+
+  const name = f.voter_name.value.trim();
+  const uid = normId(f.university_id.value);
+  const cand = pickedCandidate();
+  const reason = (f.reason ? f.reason.value : '').trim();
+  const oath = $('#oathCheck') && $('#oathCheck').checked;
+  const reqReason = CFG.require_reason !== false;
+  const reqOath = CFG.require_oath !== false;
+
+  if (name.length < 3) {
+    goVoteStep(1); f.voter_name.classList.add('err'); f.voter_name.focus();
+    toast('اكتب اسمك الكامل', 'err'); return;
+  }
+  if (!isValidId(uid)) {
+    goVoteStep(1); f.university_id.classList.add('err'); f.university_id.focus();
+    toast('الرقم الجامعي غير صالح أو خارج الدفعات المصرح لها', 'err'); return;
+  }
+  if (!cand) { goVoteStep(2); toast('اختر المرشح الذي تريد التصويت له', 'err'); return; }
+  if (reqReason && reason.length < 5) {
+    goVoteStep(3);
+    if (f.reason) { f.reason.classList.add('err'); f.reason.focus(); }
+    toast('يرجى توضيح سبب اختيارك للمرشح بناءً على الكفاءة (5 أحرف على الأقل)', 'err');
+    return;
+  }
+  if (reqOath && !oath) {
+    goVoteStep(3);
+    toast('يجب أداء القسم بالله العظيم قبل اعتماد الصوت', 'err');
+    return;
+  }
+
+  if (!voteConfirmed) { openConfirm(); return; }
+
+  const body = {
+    voter_name: name,
+    university_id: uid,
+    candidate_id: cand.id,
+    reason,
+    oath: !!oath
+  };
+
+  btn.disabled = true; btn.textContent = 'جارِ تسجيل صوت الأمانة…';
+  try {
+    const r = await api('/api/vote', { method: 'POST', body });
+    const voterData = {
+      uid,
+      batch: detectBatch(uid),
+      name,
+      candName: cand.name,
+      candBatch: cand.batch,
+      receipt: r.receipt,
+      sig: r.sig || '',
+      reason: reason || 'اختيار وفق الضوابط الدستورية المعتمدة',
+      date: r.created_at || new Date().toISOString()
+    };
+    localStorage.setItem('csa_voted_user', JSON.stringify(voterData));
+    renderVotedState(voterData);
+    document.getElementById('vote')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    toast('شكراً لك! تم تسجيل صوتك بأمانة وشفافية', 'ok');
+    loadStats(); loadResults();
+  } catch (err) {
+    toast(err.message, 'err');
+    btn.disabled = false; btn.textContent = 'تأكيد وتسجيل الصوت نهائياً';
+    voteConfirmed = false;
+    if (err.status === 409) {
+      toast('لا يمكن تكرار التصويت بنفس الرقم الجامعي', 'err');
+      goVoteStep(1);
+    }
+  }
+});
 
 /* ============================================================
-   نموذج الترشيح الذاتي للرئاسة
+   نموذج الترشيح الذاتي + حفظ المسودة التلقائي + عدادات الأحرف
    ============================================================ */
-if ($('#nominateForm')) {
-  $('#nominateForm').addEventListener('submit', async e => {
-    e.preventDefault();
-    const f = e.target, btn = $('#nomBtn');
-    $$('.input,.textarea', f).forEach(x => x.classList.remove('err'));
+const NOM_DRAFT_KEY = 'csa_nom_draft';
+function bindNomHelpers() {
+  const f = $('#nominateForm');
+  if (!f) return;
 
-    const body = {
-      name: f.name.value,
-      university_id: f.university_id.value,
-      whatsapp: f.whatsapp.value,
-      department: f.department.value,
-      qualifications: f.qualifications.value,
-      experience: f.experience.value,
-      achievements: f.achievements.value,
-      oath: $('#nomOathCheck') && $('#nomOathCheck').checked
-    };
+  const counters = [
+    ['nomMotto', 'nomMottoCount', 140],
+    ['nomQual', 'nomQualCount', 4000],
+    ['nomExp', 'nomExpCount', 4000],
+    ['nomAch', 'nomAchCount', 4000]
+  ];
+  const refreshCounts = () => {
+    counters.forEach(([id, cId, max]) => {
+      const inp = $('#' + id), cnt = $('#' + cId);
+      if (inp && cnt) cnt.textContent = `${inp.value.length} / ${max}`;
+    });
+  };
 
-    let bad = null;
-    if (body.name.trim().length < 3) bad = [f.name, 'اكتب اسمك الكامل'];
-    else if (!ID_RE.test(normId(body.university_id))) bad = [f.university_id, 'الرقم الجامعي غير صالح أو غير معتمد للترشيح'];
-    else if (!validPhone(body.whatsapp)) bad = [f.whatsapp, 'رقم الواتساب غير صحيح'];
-    else if (body.qualifications.trim().length < 10) bad = [f.qualifications, 'اذكر مؤهلاتك العلمية والتقنية بتفصيل (10 أحرف على الأقل)'];
-    else if (body.experience.trim().length < 10) bad = [f.experience, 'اذكر خبراتك وأنشطتك بتفصيل (10 أحرف على الأقل)'];
-    else if (!body.oath) bad = [$('#nomOathCheck'), 'يجب أداء القسم بالله بأنك ترشّح نفسك بأمانة وصدق'];
-
-    if (bad) {
-      if (bad[0] && bad[0].classList) { bad[0].classList.add('err'); bad[0].focus(); }
-      toast(bad[1], 'err');
-      return;
+  // استعادة المسودة
+  try {
+    const raw = localStorage.getItem(NOM_DRAFT_KEY);
+    if (raw) {
+      const d = JSON.parse(raw);
+      let hasData = false;
+      ['name', 'university_id', 'whatsapp', 'department', 'motto', 'qualifications', 'experience', 'achievements'].forEach(k => {
+        if (d[k] && f[k]) { f[k].value = d[k]; hasData = true; }
+      });
+      if (hasData && $('#nomDraftBadge')) $('#nomDraftBadge').style.display = 'inline';
+      updateIdBadge('nomId', 'nomIdBadge');
     }
+  } catch {}
+  refreshCounts();
 
-    btn.disabled = true; btn.textContent = 'جارِ إرسال طلب الترشيح…';
-    try {
-      const r = await api('/api/nominate', { method: 'POST', body });
-      $('#nominateCard').innerHTML = `
+  f.addEventListener('input', () => {
+    refreshCounts();
+    const draft = {};
+    ['name', 'university_id', 'whatsapp', 'department', 'motto', 'qualifications', 'experience', 'achievements'].forEach(k => {
+      if (f[k]) draft[k] = f[k].value;
+    });
+    try { localStorage.setItem(NOM_DRAFT_KEY, JSON.stringify(draft)); } catch {}
+  });
+}
+bindNomHelpers();
+
+$('#nominateForm')?.addEventListener('submit', async e => {
+  e.preventDefault();
+  const f = e.target, btn = $('#nomBtn');
+  $$('.input,.textarea', f).forEach(x => x.classList.remove('err'));
+
+  const body = {
+    name: f.name.value,
+    university_id: f.university_id.value,
+    whatsapp: f.whatsapp.value,
+    department: f.department.value,
+    motto: f.motto ? f.motto.value : '',
+    qualifications: f.qualifications.value,
+    experience: f.experience.value,
+    achievements: f.achievements.value,
+    oath: $('#nomOathCheck') && $('#nomOathCheck').checked
+  };
+
+  let bad = null;
+  if (body.name.trim().length < 3) bad = [f.name, 'اكتب اسمك الكامل'];
+  else if (!isValidId(body.university_id)) bad = [f.university_id, 'الرقم الجامعي غير صالح أو خارج الدفعات المعتمدة للترشيح'];
+  else if (!validPhone(body.whatsapp)) bad = [f.whatsapp, 'رقم الواتساب غير صحيح'];
+  else if (body.qualifications.trim().length < 10) bad = [f.qualifications, 'اذكر مؤهلاتك العلمية والتقنية بتفصيل (10 أحرف على الأقل)'];
+  else if (body.experience.trim().length < 10) bad = [f.experience, 'اذكر خبراتك وأنشطتك بتفصيل (10 أحرف على الأقل)'];
+  else if (!body.oath) bad = [$('#nomOathCheck'), 'يجب أداء القسم بالله بأنك ترشّح نفسك بأمانة وصدق'];
+
+  if (bad) {
+    if (bad[0] && bad[0].classList) { bad[0].classList.add('err'); bad[0].focus(); }
+    toast(bad[1], 'err');
+    return;
+  }
+
+  btn.disabled = true; btn.textContent = 'جارِ إرسال طلب الترشيح…';
+  try {
+    const r = await api('/api/nominate', { method: 'POST', body });
+    try { localStorage.removeItem(NOM_DRAFT_KEY); } catch {}
+    if ($('#nomDraftBadge')) $('#nomDraftBadge').style.display = 'none';
+
+    const succ = $('#nominateSuccessContainer');
+    f.style.display = 'none';
+    if (succ) {
+      succ.style.display = 'block';
+      succ.innerHTML = `
         <div class="success">
           <div class="ring"><svg viewBox="0 0 24 24"><path d="M4 12.5 9.5 18 20 6.5"/></svg></div>
-          <h3>تم استلام ترشيحك بنجاح!</h3>
+          <h3>تم استلام ملف ترشيحك بنجاح!</h3>
           <p>${esc(r.message)}</p>
           <span class="ref">${esc(normId(body.university_id))}</span>
-          <p style="margin-top:18px">
+          <div style="margin-top:18px;display:flex;gap:10px;justify-content:center;flex-wrap:wrap">
             <a href="#candidates" class="btn btn-ghost">تصفّح قائمة المرشحين</a>
             <a href="#top" class="btn btn-primary">الرئيسية</a>
-          </p>
+          </div>
         </div>`;
-      $('#nominateCard').scrollIntoView({ behavior: 'smooth', block: 'center' });
-      toast('تم إرسال الترشيح بنجاح', 'ok');
-      loadStats();
-    } catch (err) {
-      toast(err.message, 'err');
-      btn.disabled = false; btn.textContent = 'إرسال طلب الترشيح للرئاسة';
     }
-  });
-}
+    $('#nominateCard')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    toast('تم إرسال الترشيح بنجاح', 'ok');
+    loadStats(); loadCandidates();
+  } catch (err) {
+    toast(err.message, 'err');
+  } finally {
+    btn.disabled = false; btn.textContent = 'إرسال ملف الترشح';
+  }
+});
 
 /* ============================================================
-   إعلان النتائج ومنصة التتويج (تُتاح بعد إعلانها من الإعدادات)
+   إعلان النتائج ومنصة التتويج
    ============================================================ */
 async function loadResults() {
   const box = $('#resultsBox');
@@ -1036,7 +1247,7 @@ async function loadResults() {
             <div class="res-val"><b>${c.votes}</b><span>${c.percent}%</span></div>
           </div>`).join('')}
       </div>
-      <div class="res-updated">آخر تحديث: ${new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' })}</div>`;
+      <div class="res-updated">آخر تحديث مباشر: ${new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' })}</div>`;
     requestAnimationFrame(() => setTimeout(() => {
       $$('.bar i', box).forEach(b => b.style.width = b.dataset.w + '%');
     }, 120));
@@ -1051,188 +1262,241 @@ async function loadResults() {
 }
 
 /* ============================================================
-   التحقق من إيصال التصويت
+   التحقق من إيصال التصويت + QR Code
    ============================================================ */
-if ($('#verifyForm')) {
-  $('#verifyForm').addEventListener('submit', async e => {
-    e.preventDefault();
-    const code = ($('#verifyInput').value || '').trim().toUpperCase();
-    const resBox = $('#verifyResult');
-    if (!code) return;
+$('#heroVerifyForm')?.addEventListener('submit', e => {
+  e.preventDefault();
+  const val = ($('#heroVerifyInput')?.value || '').trim().toUpperCase();
+  if (!val) { toast('أدخل كود الإيصال للتحقق', 'err'); return; }
+  if ($('#verifyInput')) $('#verifyInput').value = val;
+  document.getElementById('verify')?.scrollIntoView({ behavior: 'smooth' });
+  $('#verifyForm')?.requestSubmit();
+});
 
-    resBox.style.display = 'block';
-    resBox.innerHTML = '<div style="color:var(--text-muted);font-size:13px;text-align:center;padding:12px 0">جارِ التحقق من السجل الرقمي…</div>';
+async function performReceiptVerification(codeRaw) {
+  const code = String(codeRaw || '').trim().toUpperCase();
+  const resBox = $('#verifyResult');
+  if (!code || !resBox) return;
 
+  resBox.style.display = 'block';
+  resBox.innerHTML = '<div style="color:var(--text-muted);font-size:13px;text-align:center;padding:12px 0">جارِ مطابقة التوقيع والسجل الرقمي…</div>';
+
+  try {
+    const vData = await api('/api/verify?code=' + encodeURIComponent(code));
     const local = getLocalVoted();
-    if (local && local.receipt && local.receipt.toUpperCase() === code) {
-      resBox.innerHTML = `
-        <div class="verify-card-success">
-          <div class="verify-card-head">
-            <div class="verify-head-title">
-              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="var(--brand)" stroke-width="2.5"><path d="M4 12.5 9.5 18 20 6.5"/></svg>
-              <b>إيصال تصويتك الشخصي المعتمد</b>
-            </div>
-            <span class="verify-badge">صوتك الشخصي</span>
-          </div>
-          <div class="verify-details">
-            <div class="summary-row"><span>المصوّت:</span><strong>${esc(local.name)} (${esc(local.uid.slice(0, 4))}•••)</strong></div>
-            <div class="summary-row"><span>المرشح المختار:</span><strong>${esc(local.candName || 'المرشح المعتمد')}</strong></div>
-            <div class="summary-row"><span>سبب التصويت:</span><em>«${esc(local.reason || 'الكفاءة والبرنامج')}»</em></div>
-            <div class="summary-row"><span>قسم الأمانة:</span><strong style="color:var(--brand)">أُقسم بالله العظيم وموثّق ✓</strong></div>
-          </div>
-          <div class="verify-actions">
-            <button type="button" class="btn btn-primary btn-sm" onclick="window.printCertifiedBallot()" style="display:inline-flex;align-items:center;gap:6px">
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
-              <span>طباعة شهادة الإيصال الرسمي (A4)</span>
-            </button>
-          </div>
-        </div>`;
-      return;
-    }
+    const isPersonal = local && local.receipt && local.receipt.toUpperCase() === code;
+    const printData = {
+      receipt: vData.receipt,
+      sig: vData.sig || '',
+      name: isPersonal ? local.name : vData.voter_masked,
+      uid: isPersonal ? local.uid : (vData.uid_masked || (vData.batch + '••••')),
+      batch: vData.batch,
+      candName: vData.candidate_name,
+      reason: vData.reason,
+      date: vData.created_at
+    };
+    const qrSvg = renderQrHtml(vData.receipt, 96);
 
-    try {
-      const vData = await api('/api/verify?code=' + encodeURIComponent(code));
-      window._lastVerifiedVote = {
-        receipt: vData.receipt,
-        name: vData.voter_masked,
-        uid: vData.batch ? vData.batch + '•••' : '—',
-        batch: vData.batch,
-        candName: vData.candidate_name,
-        reason: vData.reason
-      };
-      resBox.innerHTML = `
-        <div class="verify-card-success">
-          <div class="verify-card-head">
-            <div class="verify-head-title">
-              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="var(--brand)" stroke-width="2.5"><path d="M4 12.5 9.5 18 20 6.5"/></svg>
-              <b>إيصال تصويت معتمد ومسجّل بأمانة</b>
-            </div>
-            <span class="verify-badge">قيد رسمي</span>
+    resBox.innerHTML = `
+      <div class="verify-card-success">
+        <div class="verify-card-head">
+          <div class="verify-head-title">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="var(--brand)" stroke-width="2.5"><path d="M4 12.5 9.5 18 20 6.5"/></svg>
+            <b>${isPersonal ? 'إيصال تصويتك الشخصي المعتمد' : 'إيصال تصويت معتمد ومسجّل بأمانة'}</b>
           </div>
-          <div class="verify-details">
-            <div class="summary-row"><span>كود الإيصال:</span><strong class="receipt-code-pill">${esc(vData.receipt)}</strong></div>
-            <div class="summary-row"><span>المصوّت:</span><strong>${esc(vData.voter_masked)} (${esc(vData.batch)})</strong></div>
-            <div class="summary-row"><span>المرشح المختار:</span><strong>${esc(vData.candidate_name)}</strong></div>
-            <div class="summary-row"><span>سبب الاختيار:</span><em>«${esc(vData.reason)}»</em></div>
-            <div class="summary-row"><span>قسم الأمانة:</span><strong style="color:var(--brand)">أُقسم بالله العظيم وموثّق بسجل الجمعية ✓</strong></div>
+          <span class="verify-badge">${vData.sig_valid !== false ? '✓ HMAC سليم' : 'قيد رسمي'}</span>
+        </div>
+        <div class="receipt-qr-row" style="margin-bottom:14px">
+          ${qrSvg ? `<div class="receipt-qr-box">${qrSvg}</div>` : ''}
+          <div class="receipt-pill-box">
+            <span class="receipt-label">رمز الإيصال الرسمي</span>
+            <span class="receipt-code" style="font-size:18px">${esc(vData.receipt)}</span>
+            ${vData.sig ? `<small style="font-family:monospace;color:var(--brand)">HMAC: ${esc(vData.sig)}</small>` : ''}
           </div>
-          <div class="verify-actions">
-            <button type="button" class="btn btn-primary btn-sm" onclick="window.printCertifiedBallot(window._lastVerifiedVote)" style="display:inline-flex;align-items:center;gap:6px">
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
-              <span>طباعة شهادة الإيصال الرسمي (A4)</span>
-            </button>
-          </div>
-        </div>`;
-    } catch (err) {
-      resBox.innerHTML = `
-        <div class="verify-card-error">
-          <div class="verify-error-head">
-            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="var(--danger)" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>
-            <b>تعذّر التحقق من هذا الإيصال</b>
-          </div>
-          <p>${esc(err.message || 'لم يتم العثور على صوت مسجّل بهذا الإيصال في السجل الدستوري.')}</p>
-        </div>`;
-    }
-  });
+        </div>
+        <div class="verify-details">
+          <div class="summary-row"><span>المصوّت:</span><strong>${esc(printData.name)} (${esc(vData.batch)})</strong></div>
+          <div class="summary-row"><span>المرشح المختار:</span><strong>${esc(vData.candidate_name)}</strong></div>
+          <div class="summary-row"><span>مبرر الاختيار:</span><em>«${esc(vData.reason)}»</em></div>
+          <div class="summary-row"><span>تاريخ التسجيل:</span><strong>${new Date(vData.created_at).toLocaleString('ar-EG')}</strong></div>
+        </div>
+        <div class="verify-actions">
+          <button type="button" class="btn btn-primary btn-sm" id="verifyPrintBtn">🖨️ طباعة شهادة الإيصال الرسمي (A4)</button>
+        </div>
+      </div>`;
+
+    $('#verifyPrintBtn')?.addEventListener('click', () => window.printCertifiedBallot(printData));
+  } catch (err) {
+    resBox.innerHTML = `
+      <div class="verify-card-error">
+        <div class="verify-error-head">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="var(--danger)" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>
+          <b>تعذّر التحقق من هذا الإيصال</b>
+        </div>
+        <p>${esc(err.message || 'لم يتم العثور على صوت مسجّل بهذا الإيصال في السجل الدستوري.')}</p>
+      </div>`;
+  }
 }
 
+$('#verifyForm')?.addEventListener('submit', e => {
+  e.preventDefault();
+  performReceiptVerification($('#verifyInput')?.value);
+});
+
 /* ============================================================
-   الرسائل والتواصل المباشر
+   التواصل ومتابعة البلاغات برقم المرجع (Support Hub)
    ============================================================ */
-if ($('#msgForm')) {
-  $('#msgForm').addEventListener('submit', async e => {
-    e.preventDefault();
-    const f = e.target, btn = $('#msgBtn');
-    const body = {
-      name: f.name.value,
-      whatsapp: f.whatsapp.value,
-      subject: f.subject.value,
-      body: f.body.value
-    };
-    if (body.name.trim().length < 3 || body.body.trim().length < 5) {
-      toast('اكتب اسمك ونص الرسالة', 'err'); return;
-    }
-    btn.disabled = true; btn.textContent = 'جارِ الإرسال لرئيس الجمعية…';
-    try {
-      const r = await api('/api/message', { method: 'POST', body });
-      $('#contact .form-card').innerHTML = `
+$$('#contactTabs .seg-tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    $$('#contactTabs .seg-tab').forEach(t => t.classList.remove('on'));
+    tab.classList.add('on');
+    const isTrack = tab.dataset.ctab === 'track';
+    if ($('#contactPaneSend')) $('#contactPaneSend').style.display = isTrack ? 'none' : 'block';
+    if ($('#contactPaneTrack')) $('#contactPaneTrack').style.display = isTrack ? 'block' : 'none';
+  });
+});
+
+$('#msgForm')?.addEventListener('submit', async e => {
+  e.preventDefault();
+  const f = e.target, btn = $('#msgBtn');
+  const body = {
+    name: f.name.value,
+    whatsapp: f.whatsapp.value,
+    subject: f.subject.value,
+    body: f.body.value
+  };
+  if (body.name.trim().length < 3 || body.body.trim().length < 5) {
+    toast('اكتب اسمك ونص الرسالة', 'err'); return;
+  }
+  btn.disabled = true; btn.textContent = 'جارِ الإرسال لرئاسة الجمعية…';
+  try {
+    const r = await api('/api/message', { method: 'POST', body });
+    const succ = $('#msgSuccessContainer');
+    f.style.display = 'none';
+    if (succ) {
+      succ.style.display = 'block';
+      succ.innerHTML = `
         <div class="success">
           <div class="ring"><svg viewBox="0 0 24 24"><path d="M4 12.5 9.5 18 20 6.5"/></svg></div>
           <h3>تم استلام رسالتك بنجاح!</h3>
-          <p>وصلت رسالتك مباشرة إلى لوحة تحكم رئيس الجمعية وسيتم الرد عليك على واتساب.</p>
-          <span class="ref">رقم المرجع: ${esc(r.ref)}</span>
+          <p>وصلت رسالتك مباشرة إلى لوحة تحكم رئاسة الجمعية. احتفظ برقم المرجع لمتابعة الرد:</p>
+          <span class="ref">${esc(r.ref)}</span>
+          <div style="margin-top:16px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap">
+            <button type="button" class="btn btn-primary btn-sm" id="trackThisMsgBtn">متابعة حالة هذا البلاغ الآن</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="sendAnotherMsgBtn">إرسال رسالة أخرى</button>
+          </div>
         </div>`;
-      toast('تم إرسال رسالتك بنجاح', 'ok');
-    } catch (err) {
-      toast(err.message, 'err');
-      btn.disabled = false; btn.textContent = 'إرسال الرسالة لرئيس الجمعية';
+      $('#trackThisMsgBtn')?.addEventListener('click', () => {
+        $('#contactTabs .seg-tab[data-ctab="track"]')?.click();
+        if ($('#trackMsgInput')) $('#trackMsgInput').value = r.ref;
+        $('#trackMsgForm')?.requestSubmit();
+      });
+      $('#sendAnotherMsgBtn')?.addEventListener('click', () => {
+        succ.style.display = 'none';
+        f.reset();
+        f.style.display = '';
+      });
     }
-  });
-}
+    toast('تم إرسال رسالتك بنجاح', 'ok');
+  } catch (err) {
+    toast(err.message, 'err');
+  } finally {
+    btn.disabled = false; btn.textContent = 'إرسال لرئاسة الجمعية';
+  }
+});
+
+$('#trackMsgForm')?.addEventListener('submit', async e => {
+  e.preventDefault();
+  const ref = ($('#trackMsgInput')?.value || '').trim().toUpperCase();
+  const resBox = $('#trackMsgResult');
+  if (!ref || !resBox) return;
+
+  resBox.style.display = 'block';
+  resBox.innerHTML = '<div style="color:var(--text-muted);font-size:13px;padding:10px 0">جارِ البحث عن حالة البلاغ…</div>';
+  try {
+    const d = await api('/api/message-status?ref=' + encodeURIComponent(ref));
+    const statusMap = {
+      new: ['قيد المراجعة لدى اللجنة', 'var(--gold)'],
+      read: ['تمت القراءة من الرئاسة', '#3B82F6'],
+      replied: ['تم الرد الرئاسي ✓', 'var(--brand)']
+    };
+    const [lbl, col] = statusMap[d.status] || ['قيد المعالجة', 'var(--text-secondary)'];
+    resBox.innerHTML = `
+      <div class="verify-card-success">
+        <div class="verify-card-head">
+          <div class="verify-head-title"><b>مرجع البلاغ: ${esc(d.ref)}</b></div>
+          <span class="verify-badge" style="color:${col};border-color:${col}">${lbl}</span>
+        </div>
+        <div class="verify-details">
+          <div class="summary-row"><span>المرسل:</span><strong>${esc(d.sender_masked)}</strong></div>
+          <div class="summary-row"><span>الموضوع:</span><strong>${esc(d.subject)}</strong></div>
+          <div class="summary-row"><span>تاريخ الإرسال:</span><strong>${new Date(d.created_at).toLocaleString('ar-EG')}</strong></div>
+        </div>
+        ${d.reply
+          ? `<div style="background:var(--brand-surface);border:1px solid var(--brand-border);border-radius:12px;padding:12px 14px;font-size:13px;line-height:1.65">
+              <strong style="color:var(--brand);display:block;margin-bottom:4px">الرد الرسمي من رئاسة الجمعية:</strong>
+              <span>${esc(d.reply)}</span>
+              ${d.replied_at ? `<small style="display:block;color:var(--text-muted);margin-top:6px">بتاريخ: ${new Date(d.replied_at).toLocaleString('ar-EG')}</small>` : ''}
+            </div>`
+          : `<div class="hint" style="margin-top:8px">لم يُسجّل رد مكتوب بعد؛ سيتابع فريق الرئاسة بلاغك في أقرب وقت.</div>`}
+      </div>`;
+  } catch (err) {
+    resBox.innerHTML = `
+      <div class="verify-card-error">
+        <div class="verify-error-head"><b>لم يُعثر على البلاغ</b></div>
+        <p>${esc(err.message || 'تأكد من صحة الرقم المرجعي MSG-XXXX')}</p>
+      </div>`;
+  }
+});
 
 /* ============================================================
-   الإقلاع وفحص حالة الناخب المحلية
+   الإقلاع وفحص الروابط العميقة والمزامنة الفورية
    ============================================================ */
-// فحص حالة الناخب وإزالة أي بيانات وهمية قديمة من ذاكرة المتصفح
-const priorVoted = getLocalVoted();
-if (priorVoted && priorVoted.receipt) {
-  fetch('/api/verify?code=' + encodeURIComponent(priorVoted.receipt))
-    .then(r => {
-      if (r.ok) {
-        renderVotedState(priorVoted);
-      } else {
-        localStorage.removeItem('csa_voted_user');
-      }
-    })
-    .catch(() => {});
-} else {
-  localStorage.removeItem('csa_voted_user');
-}
+(function boot() {
+  const priorVoted = getLocalVoted();
+  if (priorVoted && priorVoted.receipt) {
+    fetch('/api/verify?code=' + encodeURIComponent(priorVoted.receipt))
+      .then(r => {
+        if (r.ok) renderVotedState(priorVoted);
+        else localStorage.removeItem('csa_voted_user');
+      })
+      .catch(() => {});
+  } else {
+    localStorage.removeItem('csa_voted_user');
+  }
 
-loadConfig();
-loadCandidates();
-loadStats();
-loadResults();
+  loadConfig().then(() => {
+    const urlVerify = new URLSearchParams(location.search).get('verify');
+    if (urlVerify && $('#verifyInput')) {
+      $('#verifyInput').value = urlVerify.trim().toUpperCase();
+      setTimeout(() => {
+        document.getElementById('verify')?.scrollIntoView({ behavior: 'smooth' });
+        performReceiptVerification(urlVerify);
+      }, 300);
+    }
+  });
+  loadCandidates();
+  loadStats();
+  loadResults();
+})();
 
-// المزامنة الحية الفورية (BroadcastChannel + LocalStorage Storage Event)
 try {
   const bc = new BroadcastChannel('csa_channel');
   bc.onmessage = (e) => {
     if (e.data && e.data.type === 'CONFIG_UPDATED') {
-      loadConfig();
-      loadCandidates();
-      loadStats();
-      loadResults();
+      loadConfig(); loadCandidates(); loadStats(); loadResults();
     }
   };
 } catch {}
+
 window.addEventListener('storage', (e) => {
   if (e.key === 'csa_cfg_version') {
-    loadConfig();
-    loadCandidates();
-    loadStats();
-    loadResults();
+    loadConfig(); loadCandidates(); loadStats(); loadResults();
   }
 });
 
-// المزامنة الحية الفورية عند عودة التركيز للنافذة أو تغيير التبويب
-window.addEventListener('focus', () => {
-  loadConfig();
-  loadCandidates();
-  loadStats();
-  loadResults();
-});
+window.addEventListener('focus', () => { loadConfig(); loadCandidates(); loadStats(); loadResults(); });
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden) {
-    loadConfig();
-    loadCandidates();
-    loadStats();
-    loadResults();
-  }
+  if (!document.hidden) { loadConfig(); loadCandidates(); loadStats(); loadResults(); }
 });
-setInterval(() => {
-  if (!document.hidden) {
-    loadConfig();
-    loadStats();
-  }
-}, 25000);
+setInterval(() => { if (!document.hidden) { loadConfig(); loadStats(); } }, 25000);

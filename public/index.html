@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>جمعية الحاسوب | المنصة الرسمية لاقتراع الرئاسة – جامعة إفريقيا العالمية</title>
 <meta name="description" content="المنصة الرسمية المعتمدة للاقتراع الرئاسي بكلية دراسات الحاسوب (IUA). نظام إلكتروني مشفّر يعتمد معايير الكفاءة والاستحقاق والقسم الشرعي.">
-<meta name="theme-color" content="#0F0F0F">
+<meta name="theme-color" content="#070B0A">
 <link rel="icon" type="image/png" href="/favicon.png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
 <meta property="og:title" content="جمعية الحاسوب | انتخاب رئيس الجمعية – كلية الحاسوب IUA">
 <meta property="og:description" content="المنصة الرسمية المعتمدة للاقتراع الرئاسي بكلية دراسات الحاسوب. صوتك أمانة لاختيار الأكفأ.">
 <meta property="og:image" content="/logo.png">
 
-<!-- Google Fonts: Cairo & Plus Jakarta Sans -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap" rel="stylesheet">
@@ -23,8 +24,7 @@
       if (document.body) document.body.classList.remove('phone-frame-active');
     } catch {}
     const saved = localStorage.getItem('csa_theme');
-    const theme = saved || 'dark';
-    document.documentElement.setAttribute('data-theme', theme);
+    document.documentElement.setAttribute('data-theme', saved || 'dark');
   })();
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.getRegistrations().then(r => { for (const s of r) s.unregister(); });
@@ -33,7 +33,7 @@
     caches.keys().then(k => { for (const c of k) caches.delete(c); });
   }
 </script>
-<link rel="stylesheet" href="/css/style.css?v=72">
+<link rel="stylesheet" href="/css/style.css?v=80">
 </head>
 <body>
 
@@ -59,20 +59,18 @@
       <a href="#nominate">الترشيح</a>
       <a href="#results">النتائج</a>
       <a href="#verify">التحقق</a>
-      <a href="#contact">الدعم</a>
+      <a href="#contact">الدعم والمتابعة</a>
     </nav>
 
     <div class="nav-cta">
-      <!-- زر التنبيهات / الحالة المباشرة (YouTube Bell Style) -->
-      <a href="#results" class="topbar-icon-btn" aria-label="حالة الاقتراع والنتائج" title="حالة الاقتراع المباشر">
+      <a href="#results" class="topbar-icon-btn" aria-label="حالة الاقتراع والنتائج" title="سجل النتائج والحالة المباشرة">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
           <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
           <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
         </svg>
-        <span class="topbar-badge-live" title="الاقتراع نشط ومؤمّن"></span>
+        <span class="topbar-badge-live" title="النظام مؤمّن ونشط"></span>
       </a>
 
-      <!-- زر البحث والتحقق من الإيصال (YouTube Search Style) -->
       <a href="#verify" class="topbar-icon-btn" aria-label="تدقيق الإيصال" title="تدقيق كود الإيصال المشفر">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
           <circle cx="11" cy="11" r="7"/>
@@ -80,22 +78,21 @@
         </svg>
       </a>
 
-      <!-- زر تبديل النمط النهاري والليلي -->
       <button class="theme-toggle-btn" id="themeToggle" aria-label="تبديل المظهر النهاري والليلي" title="تبديل المظهر">
         <span class="icon-sun">
-          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
         </span>
         <span class="icon-moon">
-          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
         </span>
       </button>
 
       <a href="#vote" class="btn btn-primary btn-sm">صوت الأمانة</a>
-    </div>
 
-    <button class="burger" id="burger" aria-label="فتح القائمة" aria-controls="navLinks" aria-expanded="false">
-      <span></span><span></span><span></span>
-    </button>
+      <button class="burger" id="burger" aria-label="فتح القائمة" aria-controls="navLinks" aria-expanded="false">
+        <span></span><span></span><span></span>
+      </button>
+    </div>
   </div>
 </header>
 
@@ -115,79 +112,110 @@
 
 <main id="top">
 
-<!-- ============ واجهة بروفايل التطبيق (YouTube Mobile Architecture) ============ -->
+<!-- ============ الواجهة التنفيذية العليا + مركز المؤشرات الحية ============ -->
 <section class="app-hero-section">
   <div class="container">
-    <div class="app-profile-card">
-      <div class="app-profile-header">
-        <div class="app-avatar-wrap" id="heroAvatarWrap" title="جمعية الحاسوب">
-          <img src="/logo.png" alt="شعار جمعية الحاسوب" class="app-avatar-img">
-          <span class="live-status-dot" title="النظام نشط ومؤمّن"></span>
-        </div>
-        <div class="app-profile-info">
-          <div class="app-badges-row">
-            <span class="app-badge"><i class="pulse-dot"></i> <span id="pillDates">الدورة الانتخابية مفتوحة</span></span>
+    <div class="hero-shell">
+      <!-- العمود الرئيسي (الهوية والإجراء السريع) -->
+      <div class="hero-main-col">
+        <div class="app-profile-header">
+          <div class="app-avatar-wrap" id="heroAvatarWrap" title="جمعية الحاسوب">
+            <img src="/logo.png" alt="شعار جمعية الحاسوب" class="app-avatar-img">
+            <span class="live-status-dot" title="النظام نشط ومؤمّن"></span>
           </div>
-          <h1 class="app-profile-title" id="heroTitle">
-            انتخاب رئيس جمعية الحاسوب<br>
-            <span class="hero-brand-accent">كلية دراسات الحاسوب · جامعة إفريقيا العالمية</span>
-          </h1>
-          <p class="app-profile-desc" id="heroSubtitle">
-            المنصة الرسمية المعتمدة للاقتراع الرئاسي المشفّر، لاختيار رئيس الجمعية وفق معايير الكفاءة والاستحقاق والقسم الشرعي.
-          </p>
+          <div class="app-profile-info">
+            <div class="app-badges-row">
+              <span class="app-badge"><i class="pulse-dot"></i> <span id="pillDates">الدورة الانتخابية مفتوحة</span></span>
+            </div>
+            <h1 class="app-profile-title" id="heroTitle">
+              انتخاب رئيس جمعية الحاسوب<br>
+              <span class="hero-brand-accent">كلية دراسات الحاسوب · جامعة إفريقيا العالمية</span>
+            </h1>
+            <p class="app-profile-desc" id="heroSubtitle">
+              المنصة الرسمية المعتمدة للاقتراع الرئاسي المشفّر، لاختيار رئيس الجمعية وفق معايير الكفاءة والاستحقاق والقسم الشرعي.
+            </p>
+          </div>
+        </div>
+
+        <div class="app-pill-actions">
+          <a href="#vote" class="app-pill-btn app-pill-primary">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 12l2 2 4-4"/><rect x="3" y="4" width="18" height="16" rx="2"/></svg>
+            <span>صوت الأمانة</span>
+          </a>
+          <a href="#nominate" class="app-pill-btn app-pill-secondary">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+            <span>طلب الترشح</span>
+          </a>
+          <a href="#candidates" class="app-pill-btn app-pill-ghost">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="7" r="4"/><path d="M5.5 21a6.5 6.5 0 0 1 13 0"/></svg>
+            <span>دليل المرشحين</span>
+          </a>
+        </div>
+
+        <div class="app-trust-pills">
+          <span class="trust-mini">
+            <svg viewBox="0 0 24 24"><path d="M12 3l7 3v6c0 4.2-2.8 7.6-7 9-4.2-1.4-7-4.8-7-9V6z"/><path d="M9 12l2 2 4-4"/></svg>
+            <span>صوت واحد لكل طالب</span>
+          </span>
+          <span class="trust-mini">
+            <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+            <span>قسم مغلّظ بالله</span>
+          </span>
+          <span class="trust-mini">
+            <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3zM18 18h3v3h-3zM18 14h3v2"/></svg>
+            <span>إيصال و QR مشفّر HMAC</span>
+          </span>
         </div>
       </div>
 
-      <!-- أزرار الإجراء السريع (Action Pills) بنمط التطبيق -->
-      <div class="app-pill-actions">
-        <a href="#vote" class="app-pill-btn app-pill-primary">
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 12l2 2 4-4"/><rect x="3" y="4" width="18" height="16" rx="2"/></svg>
-          <span>صوت الأمانة</span>
-        </a>
-        <a href="#nominate" class="app-pill-btn app-pill-secondary">
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
-          <span>طلب الترشح</span>
-        </a>
-        <a href="#candidates" class="app-pill-btn app-pill-ghost">
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="7" r="4"/><path d="M5.5 21a6.5 6.5 0 0 1 13 0"/></svg>
-          <span>دليل المرشحين</span>
-        </a>
-      </div>
+      <!-- عمود القياس والمراقبة اللحظية -->
+      <div class="hero-telemetry-col">
+        <div class="tele-head">
+          <span class="tele-title">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="var(--brand)" stroke-width="2.2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+            <span>مؤشرات العملية الانتخابية</span>
+          </span>
+          <span class="tele-live-tag" id="teleLiveTag">مراقبة حية</span>
+        </div>
 
-      <!-- شريط الإحصاءات المدمج المطور (3 أعمدة أنيقة ومختصرة) -->
-      <div class="app-stats-row">
-        <div class="app-stat-box">
-          <b id="stCands">0</b>
-          <span>مرشح معتمد</span>
+        <div class="app-stats-row">
+          <div class="app-stat-box">
+            <b id="stCands">0</b>
+            <span>مرشح معتمد</span>
+          </div>
+          <div class="app-stat-box app-stat-secure">
+            <b id="stVotes">سجل مشفّر</b>
+            <span id="stVotesLabel">اقتراع مؤمّن</span>
+          </div>
+          <div class="app-stat-box">
+            <b>SHA-256</b>
+            <span>توقيع رقمي</span>
+          </div>
         </div>
-        <div class="app-stat-box app-stat-secure">
-          <b id="stVotes">سجل مشفّر</b>
-          <span id="stVotesLabel">اقتراع مؤمّن</span>
-        </div>
-        <div class="app-stat-box">
-          <b>100%</b>
-          <span>نزاهة مشفرة</span>
-        </div>
-      </div>
 
-      <!-- ضمانات النزاهة التقنية -->
-      <div class="app-trust-pills">
-        <span class="trust-mini">
-          <svg viewBox="0 0 24 24"><path d="M12 3l7 3v6c0 4.2-2.8 7.6-7 9-4.2-1.4-7-4.8-7-9V6z"/><path d="M9 12l2 2 4-4"/></svg>
-          <span>صوت واحد لكل طالب</span>
-        </span>
-        <span class="trust-mini">
-          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
-          <span>قسم مغلّظ بالله</span>
-        </span>
-        <span class="trust-mini">
-          <svg viewBox="0 0 24 24"><path d="M4 19V5"/><path d="M4 19h16"/><path d="M8 15v-4"/><path d="M12 15V8"/><path d="M16 15v-6"/></svg>
-          <span>إيصال رقمي مشفّر</span>
-        </span>
+        <!-- شريط المراحل الدستورية -->
+        <div class="phase-stepper" aria-label="مراحل الدورة الانتخابية">
+          <div class="phase-node on" id="ph-nom"><span class="ph-dot"></span><span>1. الترشح</span></div>
+          <div class="phase-node on" id="ph-rev"><span class="ph-dot"></span><span>2. المراجعة</span></div>
+          <div class="phase-node on" id="ph-vote"><span class="ph-dot"></span><span>3. الاقتراع</span></div>
+          <div class="phase-node" id="ph-res"><span class="ph-dot"></span><span>4. النتائج</span></div>
+        </div>
+
+        <!-- عداد الإغلاق السريع -->
+        <div class="tele-countdown" id="heroCountdown" hidden>
+          <span>⏳ المتبقي لإغلاق الصندوق:</span>
+          <b id="heroCountdownVal">—</b>
+        </div>
+
+        <!-- تحقق سريع من الإيصال -->
+        <form class="tele-quick-verify" id="heroVerifyForm">
+          <input type="text" id="heroVerifyInput" placeholder="تحقق سريع برمز الإيصال IUA-XXXX…" maxlength="30" aria-label="تحقق سريع من الإيصال">
+          <button type="submit" class="btn btn-primary btn-sm">تحقق</button>
+        </form>
       </div>
     </div>
 
-    <!-- شريط الرقاقات والتصنيفات الأفقي (Category Chips) -->
+    <!-- شريط التصنيفات السريع -->
     <div class="app-chips-container" id="appChipsBar">
       <a href="#top" class="app-chip active">الرئيسية</a>
       <a href="#president" class="app-chip">الميثاق</a>
@@ -196,7 +224,7 @@
       <a href="#nominate" class="app-chip">الترشيح</a>
       <a href="#results" class="app-chip">النتائج</a>
       <a href="#verify" class="app-chip">التحقق</a>
-      <a href="#contact" class="app-chip">الدعم</a>
+      <a href="#contact" class="app-chip">الدعم والمتابعة</a>
     </div>
   </div>
 </section>
@@ -214,8 +242,8 @@
       <div class="pres-box-header">
         <div class="pres-crest"><img src="/logo.png" alt="شعار جمعية الحاسوب"></div>
         <div class="pres-header-text">
-          <h3>بيان رئاسة جمعية الحاسوب</h3>
-          <p>جامعة إفريقيا العالمية – كلية دراسات الحاسوب</p>
+          <h3>بيان رئاسة <span class="brand-title">جمعية الحاسوب</span></h3>
+          <p class="brand-sub">جامعة إفريقيا العالمية – كلية دراسات الحاسوب</p>
         </div>
         <div class="pres-stamp">معتمد رسمياً</div>
       </div>
@@ -228,7 +256,7 @@
         <div class="pres-pillars">
           <div class="pillar-item">
             <span class="p-ico">
-              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="var(--brand)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>
+              <svg viewBox="0 0 24 24" fill="none" stroke="var(--brand)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>
             </span>
             <div class="pillar-txt">
               <b>الغاية الدستورية</b>
@@ -237,7 +265,7 @@
           </div>
           <div class="pillar-item">
             <span class="p-ico">
-              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="var(--brand)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18"/><path d="M6 7l6-4 6 4"/><path d="M4 14l4-2 4 2-4 2z"/><path d="M16 14l4-2 4 2-4 2z"/></svg>
+              <svg viewBox="0 0 24 24" fill="none" stroke="var(--brand)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18"/><path d="M6 7l6-4 6 4"/><path d="M4 14l4-2 4 2-4 2z"/><path d="M16 14l4-2 4 2-4 2z"/></svg>
             </span>
             <div class="pillar-txt">
               <b>معيار الاختيار</b>
@@ -246,7 +274,7 @@
           </div>
           <div class="pillar-item">
             <span class="p-ico">
-              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="var(--brand)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+              <svg viewBox="0 0 24 24" fill="none" stroke="var(--brand)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
             </span>
             <div class="pillar-txt">
               <b>القسم الشرعي</b>
@@ -255,11 +283,11 @@
           </div>
           <div class="pillar-item">
             <span class="p-ico">
-              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="var(--brand)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>
+              <svg viewBox="0 0 24 24" fill="none" stroke="var(--brand)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>
             </span>
             <div class="pillar-txt">
               <b>النزاهة الرقمية</b>
-              <p>تدقيق بصمات الأجهزة وعناوين IP المشفرة لمنع الانتحال أو تكرار الاقتراع.</p>
+              <p>تدقيق بصمات الأجهزة والتواقيع الرقمية HMAC لمنع الانتحال أو تكرار الاقتراع.</p>
             </div>
           </div>
         </div>
@@ -269,8 +297,8 @@
             <img src="/logo.png" alt="ختم الرئاسة">
           </div>
           <div class="pres-sign-meta">
-            <b>رئيس جمعية الحاسوب</b>
-            <small>كلية دراسات الحاسوب – جامعة إفريقيا العالمية (IUA)</small>
+            <b>رئيس <span class="brand-title">جمعية الحاسوب</span></b>
+            <small class="brand-sub">كلية دراسات الحاسوب – جامعة إفريقيا العالمية (IUA)</small>
           </div>
           <span class="pres-sign-badge">اعتماد دستوري</span>
         </div>
@@ -285,14 +313,20 @@
     <div class="sec-head reveal">
       <span class="eyebrow">المرشحون المعتمدون</span>
       <h2>دليل مرشحي الرئاسة</h2>
-      <p>سجلات المرشحين المعتمدين بعد مطابقة الشروط واستيفاء القسم الشرعي.</p>
+      <p>سجلات المرشحين المعتمدين بعد مطابقة الشروط واستيفاء القسم الشرعي، مع أداة المقارنة المباشرة.</p>
     </div>
 
     <div class="toolbar reveal">
       <div class="search-box">
         <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-        <input id="candSearch" type="search" placeholder="ابحث باسم المرشح أو التخصص الأكاديمي…" aria-label="بحث في المرشحين">
+        <input id="candSearch" type="search" placeholder="ابحث باسم المرشح أو الشعار أو التخصص الأكاديمي…" aria-label="بحث في المرشحين">
       </div>
+      <select class="cand-sort-select" id="candSort" aria-label="ترتيب المرشحين">
+        <option value="newest">الترتيب: الأحدث اعتماداً</option>
+        <option value="oldest">الأقدم اعتماداً</option>
+        <option value="name">أبجدياً (أ - ي)</option>
+        <option value="batch">حسب الدفعة</option>
+      </select>
       <div class="chips" id="candChips">
         <button class="chip-btn on" data-batch="all">الكل</button>
       </div>
@@ -324,6 +358,9 @@
         <p id="voteLockedMsg" style="margin-top:8px">سيُفتح الاقتراع في موعده المعتمد من إدارة الجمعية.</p>
       </div>
 
+      <!-- حاوية نتيجة التصويت وإيصال الـ QR المستقلة -->
+      <div id="voteSuccessContainer" style="display:none"></div>
+
       <div class="wizard" id="voteWizard">
         <div class="wiz-head">
           <div class="wiz-steps" aria-hidden="true">
@@ -340,8 +377,8 @@
           <!-- الخطوة 1: التحقق من المصوّت -->
           <section class="wiz-pane on" data-pane="1">
             <div class="pane-title">
-              <h4>الخطوة 1: إثبات الهوية الجامعية</h4>
-              <p>يقتصر الاقتراع على طلاب كلية دراسات الحاسوب المسجلين بالسجلات الرسمية.</p>
+              <h4>الخطوة 1: إثبات الهوية الجامعية والتحقق الفوري</h4>
+              <p>يقتصر الاقتراع على طلاب الكلية المسجلين بالدفعات المصرحة: <b id="allowedBatchesHint" style="color:var(--brand)">ST20, ST21, ST22, ST23</b></p>
             </div>
             <div class="form-grid">
               <div class="field">
@@ -351,12 +388,13 @@
               </div>
               <div class="field">
                 <label>الرقم الجامعي <em>*</em></label>
-                <input class="input" name="university_id" id="voteId" placeholder="ST21XXXXX" maxlength="24" required style="direction:ltr;text-align:right">
+                <input class="input" name="university_id" id="voteId" placeholder="ST21XXXXX" maxlength="28" required style="direction:ltr;text-align:right">
                 <span class="id-badge" id="voteIdBadge">الرقم الجامعي للطالب</span>
+                <div class="elig-pill" id="voteEligPill"></div>
               </div>
             </div>
             <div class="wiz-actions">
-              <button type="button" class="btn btn-primary btn-lg" id="wizNext1">التالي: اختيار المرشح ←</button>
+              <button type="button" class="btn btn-primary btn-lg" id="wizNext1">التالي: فحص الأهلية واختيار المرشح ←</button>
             </div>
           </section>
 
@@ -366,9 +404,9 @@
               <h4>الخطوة 2: اختيار المرشح الرئاسي</h4>
               <p>حدد المرشح الأكفأ وفق معايير الخبرة والبرنامج القيادي.</p>
             </div>
-            <div class="search-box" style="margin-bottom:18px">
+            <div class="search-box" style="margin-bottom:16px">
               <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-              <input id="pickSearch" type="search" placeholder="ابحث باسم المرشح أو الدفعة…" aria-label="بحث في قائمة التصويت">
+              <input id="pickSearch" type="search" placeholder="ابحث باسم المرشح أو الدفعة أو التخصص…" aria-label="بحث في قائمة التصويت">
             </div>
             <div class="pick-list" id="pickList">
               <div class="empty"><b>لا يوجد مرشحون معتمدون بعد</b>ستظهر القائمة فور اعتماد الترشيحات رسمياً</div>
@@ -383,15 +421,18 @@
           <section class="wiz-pane" data-pane="3">
             <div class="pane-title">
               <h4>الخطوة 3: معيار الكفاءة وأداء القسم</h4>
-              <p>التصويت أمانة ومسؤولية؛ اذكر مبرر الاختيار وأدِّ القسم الشرعي الملزم.</p>
+              <p>راجع ملخص اقتراعك ثم أكمل ضوابط الكفاءة والأمانة لتثبيت الصوت.</p>
             </div>
 
             <div class="summary" id="wizSummary"></div>
 
-            <div class="field" style="margin-bottom:18px">
-              <label>مبرر الاختيار ومعيار الكفاءة <em>*</em></label>
-              <textarea class="textarea" name="reason" id="voteReason" placeholder="بيان مقتضب لمبررات الكفاءة والاستحقاق لاختيار هذا المرشح…" required maxlength="1500" style="min-height:90px"></textarea>
-              <span class="hint">شرط أمانة: اذكر مبررات الكفاءة (5 أحرف على الأقل).</span>
+            <div class="field" id="voteReasonField" style="margin-bottom:18px">
+              <div class="field-head">
+                <label>مبرر الاختيار ومعيار الكفاءة <em id="voteReasonReqMark">*</em></label>
+                <span class="char-count" id="voteReasonCount">0 / 1500</span>
+              </div>
+              <textarea class="textarea" name="reason" id="voteReason" placeholder="بيان مقتضب لمبررات الكفاءة والاستحقاق لاختيار هذا المرشح…" maxlength="1500" style="min-height:90px"></textarea>
+              <span class="hint" id="voteReasonHint">شرط أمانة: اذكر مبررات الكفاءة (5 أحرف على الأقل).</span>
             </div>
 
             <div class="oath-box" id="voteOathBox">
@@ -424,7 +465,7 @@
             </div>
             <p class="hint" style="text-align:center;margin-top:14px;display:flex;align-items:center;justify-content:center;gap:6px">
               <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-              <span>بعد التأكيد يُقفل الاقتراع لهذا الرقم نهائياً ويصدر إيصال مشفّر موثق.</span>
+              <span>بعد التأكيد يُقفل الاقتراع لهذا الرقم نهائياً ويصدر إيصال QR مشفّر بتوقيع HMAC.</span>
             </p>
           </section>
         </form>
@@ -439,17 +480,24 @@
     <div class="sec-head reveal">
       <span class="eyebrow">بوابة الترشيح</span>
       <h2>استمارة الترشح للرئاسة</h2>
-      <p>تقديم ملف الترشح مستوفياً الشروط الأكاديمية والخبرات والقسم الشرعي.</p>
+      <p>تقديم ملف الترشح مستوفياً الشروط الأكاديمية والخبرات والقسم الشرعي مع حفظ تلقائي للمسودة.</p>
     </div>
 
     <div class="form-card reveal" id="nominateCard">
-      <div class="form-card-badge">طلب الترشح الرسمي · كلية دراسات الحاسوب</div>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:16px">
+        <div class="form-card-badge" style="margin-bottom:0">طلب الترشح الرسمي · <span class="brand-sub">كلية دراسات الحاسوب</span></div>
+        <span class="hint" id="nomDraftBadge" style="display:none;color:var(--brand);font-weight:700">✓ تم استعادة مسودتك المحفوظة تلقائياً</span>
+      </div>
+
       <!-- إشعار إغلاق الترشيح القابل للتبديل ديناميكياً بدون إتلاف النموذج -->
       <div id="nominateLockedNotice" class="res-locked" style="padding:44px 20px;border:0;display:none">
         <div class="big">⛔</div>
         <b id="nominateLockedTitle">الترشيح مغلق</b>
         <p id="nominateLockedMsg" style="margin-top:8px">تم إغلاق باب الترشيح من إدارة جمعية الحاسوب.</p>
       </div>
+
+      <!-- حاوية نجاح الترشيح المستقلة -->
+      <div id="nominateSuccessContainer" style="display:none"></div>
 
       <form id="nominateForm" class="form-grid" novalidate>
         <div class="field">
@@ -460,7 +508,7 @@
 
         <div class="field">
           <label>الرقم الجامعي <em>*</em></label>
-          <input class="input" name="university_id" id="nomId" placeholder="ST21XXXXX" maxlength="24" required style="direction:ltr;text-align:right">
+          <input class="input" name="university_id" id="nomId" placeholder="ST21XXXXX" maxlength="28" required style="direction:ltr;text-align:right">
           <span class="id-badge" id="nomIdBadge">الرقم الجامعي للطالب</span>
         </div>
 
@@ -476,20 +524,37 @@
         </div>
 
         <div class="field full">
-          <label>المؤهلات العلمية والتقنية والشهادات <em>*</em></label>
-          <textarea class="textarea" name="qualifications" placeholder="الشهادات الأكاديمية والتقنية ولغات البرمجة والدورات المعتمدة…" required maxlength="4000"></textarea>
+          <div class="field-head">
+            <label>الشعار الانتخابي المقتضب (اختياري)</label>
+            <span class="char-count" id="nomMottoCount">0 / 140</span>
+          </div>
+          <input class="input" name="motto" id="nomMotto" placeholder="مثال: نحو جمعية تقنية رائدة تخدم جميع طلاب الكلية بكفاءة" maxlength="140">
+        </div>
+
+        <div class="field full">
+          <div class="field-head">
+            <label>المؤهلات العلمية والتقنية والشهادات <em>*</em></label>
+            <span class="char-count" id="nomQualCount">0 / 4000</span>
+          </div>
+          <textarea class="textarea" name="qualifications" id="nomQual" placeholder="الشهادات الأكاديمية والتقنية ولغات البرمجة والدورات المعتمدة…" required maxlength="4000"></textarea>
           <span class="hint">الحد الأدنى 10 أحرف – متطلب تقييم أساسي</span>
         </div>
 
         <div class="field full">
-          <label>الخبرات السابقة والأنشطة القيادية <em>*</em></label>
-          <textarea class="textarea" name="experience" placeholder="المسؤوليات والمشاريع التطوعية والأنشطة الطلابية السابقة…" required maxlength="4000"></textarea>
+          <div class="field-head">
+            <label>الخبرات السابقة والأنشطة القيادية <em>*</em></label>
+            <span class="char-count" id="nomExpCount">0 / 4000</span>
+          </div>
+          <textarea class="textarea" name="experience" id="nomExp" placeholder="المسؤوليات والمشاريع التطوعية والأنشطة الطلابية السابقة…" required maxlength="4000"></textarea>
           <span class="hint">الحد الأدنى 10 أحرف – معيار كفاءة قيادية</span>
         </div>
 
         <div class="field full">
-          <label>الرؤية الانتخابية وخطة تطوير الجمعية</label>
-          <textarea class="textarea" name="achievements" placeholder="أبرز محاور خطتك لتطوير أنشطة الجمعية وخدمة الطلاب خلال الدورة القادمة…" maxlength="4000"></textarea>
+          <div class="field-head">
+            <label>الرؤية الانتخابية وخطة تطوير الجمعية</label>
+            <span class="char-count" id="nomAchCount">0 / 4000</span>
+          </div>
+          <textarea class="textarea" name="achievements" id="nomAch" placeholder="أبرز محاور خطتك لتطوير أنشطة الجمعية وخدمة الطلاب خلال الدورة القادمة…" maxlength="4000"></textarea>
         </div>
 
         <div class="field full">
@@ -533,7 +598,7 @@
     <div class="sec-head reveal">
       <span class="eyebrow">سجل النتائج</span>
       <h2>النتائج الرسمية المعتمدة</h2>
-      <p>تُعرض النتائج ونسب الاقتراع فور اعتمادها وإعلانها رسمياً من رئاسة الجمعية.</p>
+      <p>تُعرض النتائج ونسب الاقتراع ومنصة التتويج فور اعتمادها وإعلانها رسمياً من رئاسة الجمعية.</p>
     </div>
 
     <div id="resultsBox">
@@ -553,10 +618,10 @@
     <div class="sec-head reveal">
       <span class="eyebrow" id="verifyEyebrow" style="user-select:none;cursor:default">التحقق الرقمي</span>
       <h2>تدقيق إيصال الاقتراع</h2>
-      <p>مطابقة كود الإيصال الرسمي مع السجل الدستوري المشفر للتأكد من قيد الصوت.</p>
+      <p>مطابقة كود الإيصال الرسمي وتوقيعه المشفّر HMAC مع السجل الدستوري للتأكد من قيد الصوت وسلامته.</p>
     </div>
 
-    <div class="form-card reveal" style="max-width:480px">
+    <div class="form-card reveal" style="max-width:560px">
       <form id="verifyForm" class="verify-grid" novalidate>
         <div class="field">
           <label>رمز الإيصال الرسمي (Receipt Code)</label>
@@ -565,20 +630,20 @@
             <input class="input" id="verifyInput" placeholder="مثال: IUA-ABCD-1234" maxlength="30" style="direction:ltr;font-family:monospace;font-weight:700">
           </div>
         </div>
-        <button type="submit" class="btn btn-primary" id="verifyBtn">تدقيق الإيصال</button>
+        <button type="submit" class="btn btn-primary" id="verifyBtn">تدقيق الإيصال الآن</button>
       </form>
       <div id="verifyResult" style="margin-top:16px;display:none"></div>
     </div>
   </div>
 </section>
 
-<!-- ============ التواصل والردود المباشرة ============ -->
+<!-- ============ التواصل والردود المباشرة ومتابعة البلاغات ============ -->
 <section id="contact" class="alt">
   <div class="container">
     <div class="sec-head reveal">
       <span class="eyebrow">البلاغات والدعم</span>
-      <h2>قناة التواصل الرسمية</h2>
-      <p>إرسال استفسار أو بلاغ تقني مباشرة إلى رئاسة الجمعية ولجنة الانتخابات.</p>
+      <h2>قناة التواصل ومتابعة الردود</h2>
+      <p>إرسال استفسار أو بلاغ تقني إلى رئاسة الجمعية، أو متابعة حالة بلاغك السابق برقم المرجع.</p>
     </div>
 
     <div class="contact-support-row">
@@ -593,27 +658,51 @@
     </div>
 
     <div class="form-card reveal">
-      <form id="msgForm" class="form-grid" novalidate>
-        <div class="field">
-          <label>اسم الطالب <em>*</em></label>
-          <input class="input" name="name" placeholder="الاسم الكامل" required maxlength="80">
-        </div>
-        <div class="field">
-          <label>رقم الواتساب</label>
-          <input class="input" name="whatsapp" type="tel" placeholder="0912345678" maxlength="20" style="direction:ltr;text-align:right">
-        </div>
-        <div class="field full">
-          <label>الموضوع</label>
-          <input class="input" name="subject" placeholder="مثال: استفسار تقني أو بلاغ نزاهة" maxlength="120">
-        </div>
-        <div class="field full">
-          <label>نص الرسالة أو البلاغ <em>*</em></label>
-          <textarea class="textarea" name="body" placeholder="اكتب تفاصيل الاستفسار أو البلاغ التقني بدقة…" required maxlength="3000"></textarea>
-        </div>
-        <div class="field full">
-          <button type="submit" class="btn btn-primary btn-block btn-lg" id="msgBtn">إرسال لرئاسة الجمعية</button>
-        </div>
-      </form>
+      <div class="seg-tabs" id="contactTabs">
+        <button type="button" class="seg-tab on" data-ctab="send">✉ إرسال بلاغ أو رسالة</button>
+        <button type="button" class="seg-tab" data-ctab="track">🔎 متابعة الرد برقم المرجع</button>
+      </div>
+
+      <!-- تبويب 1: إرسال رسالة -->
+      <div id="contactPaneSend">
+        <div id="msgSuccessContainer" style="display:none"></div>
+        <form id="msgForm" class="form-grid" novalidate>
+          <div class="field">
+            <label>اسم الطالب <em>*</em></label>
+            <input class="input" name="name" placeholder="الاسم الكامل" required maxlength="80">
+          </div>
+          <div class="field">
+            <label>رقم الواتساب</label>
+            <input class="input" name="whatsapp" type="tel" placeholder="0912345678" maxlength="20" style="direction:ltr;text-align:right">
+          </div>
+          <div class="field full">
+            <label>الموضوع</label>
+            <input class="input" name="subject" placeholder="مثال: استفسار تقني أو بلاغ نزاهة" maxlength="120">
+          </div>
+          <div class="field full">
+            <label>نص الرسالة أو البلاغ <em>*</em></label>
+            <textarea class="textarea" name="body" placeholder="اكتب تفاصيل الاستفسار أو البلاغ التقني بدقة…" required maxlength="3000"></textarea>
+          </div>
+          <div class="field full">
+            <button type="submit" class="btn btn-primary btn-block btn-lg" id="msgBtn">إرسال لرئاسة الجمعية</button>
+          </div>
+        </form>
+      </div>
+
+      <!-- تبويب 2: متابعة الرد -->
+      <div id="contactPaneTrack" style="display:none">
+        <form id="trackMsgForm" class="verify-grid" style="max-width:480px" novalidate>
+          <div class="field">
+            <label>رقم مرجع البلاغ (مثال: MSG-1A2B3C4D)</label>
+            <div class="search-box" style="margin:0">
+              <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+              <input class="input" id="trackMsgInput" placeholder="MSG-XXXXXXXX" maxlength="24" style="direction:ltr;font-family:monospace;font-weight:700">
+            </div>
+          </div>
+          <button type="submit" class="btn btn-primary" id="trackMsgBtn">استعلام عن الرد الرئاسي</button>
+        </form>
+        <div id="trackMsgResult" style="margin-top:16px;display:none"></div>
+      </div>
     </div>
   </div>
 </section>
@@ -648,46 +737,44 @@
       </div>
       <div>
         <h4>التحقق والدعم</h4>
-        <a href="#verify">تدقيق الإيصال</a>
-        <a href="#contact">قناة البلاغات</a>
+        <a href="#verify">تدقيق الإيصال والـ QR</a>
+        <a href="#contact">قناة البلاغات ومتابعة الردود</a>
       </div>
     </div>
     <div class="footer-bottom">
-      <span>© <span id="yr"></span> جمعية الحاسوب – كلية دراسات الحاسوب (IUA). جميع الحقوق محفوظة.</span>
-      <span>المنصة الرسمية المعتمدة لانتخاب رئيس جمعية الحاسوب</span>
+      <span>© <span id="yr"></span> <span class="brand-title">جمعية الحاسوب</span> – <span class="brand-sub">كلية دراسات الحاسوب (IUA)</span>. جميع الحقوق محفوظة.</span>
+      <span>المنصة الرسمية المعتمدة لانتخاب رئيس جمعية الحاسوب · الإصدار 3.0</span>
     </div>
   </div>
 </footer>
 
-<!-- ============ شريط التبويبات السفلي الأصيل (YouTube Mobile App 5-Tabs Architecture) ============ -->
+<!-- ============ شريط المقارنة العائم ============ -->
+<div class="compare-dock" id="compareDock" role="region" aria-label="مقارنة المرشحين">
+  <span class="compare-dock-label" id="compareDockLabel">تم تحديد 0 مرشح</span>
+  <button type="button" class="btn btn-primary btn-sm" id="compareOpenBtn">مقارنة الآن</button>
+  <button type="button" class="btn btn-ghost btn-sm" id="compareClearBtn">مسح</button>
+</div>
+
+<!-- ============ شريط التبويبات السفلي للهاتف ============ -->
 <nav class="tabbar" id="tabbar">
-  <!-- 1. الرئيسية (YouTube Home) -->
   <a href="#top" class="tab-item active" data-tab="home" title="الرئيسية">
     <svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg>
     <span>الرئيسية</span>
   </a>
-
-  <!-- 2. المرشحون (YouTube Shorts / Candidates) -->
   <a href="#candidates" class="tab-item" data-tab="candidates" title="دليل المرشحين">
     <svg viewBox="0 0 24 24"><circle cx="12" cy="7" r="4"/><path d="M5.5 21a6.5 6.5 0 0 1 13 0"/></svg>
     <span>المرشحون</span>
   </a>
-
-  <!-- 3. زر الاقتراع الأوسط (Primary Action Vote Button) -->
   <a href="#vote" class="tab-center-action" data-tab="vote" aria-label="الاقتراع وصوت الأمانة" title="صوّت بأمانة">
     <div class="tab-center-btn">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 12l2 2 4-4"/><rect x="3" y="4" width="18" height="16" rx="2"/></svg>
     </div>
     <span>صوتك</span>
   </a>
-
-  <!-- 4. الميثاق والدستور (YouTube Subscriptions / Charter) -->
   <a href="#president" class="tab-item" data-tab="charter" title="ميثاق النزاهة">
     <svg viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><line x1="8" y1="7" x2="16" y2="7"/><line x1="8" y1="11" x2="14" y2="11"/></svg>
     <span>الميثاق</span>
   </a>
-
-  <!-- 5. التحقق وإدارتي (YouTube You / Profile) -->
   <a href="#verify" class="tab-item" data-tab="verify" title="تدقيق الإيصال">
     <svg viewBox="0 0 24 24"><path d="M12 3l7 3v6c0 4.2-2.8 7.6-7 9-4.2-1.4-7-4.8-7-9V6z"/><path d="m9 12 2 2 4-4"/></svg>
     <span>التحقق</span>
@@ -695,35 +782,29 @@
 </nav>
 <div class="mobile-home-indicator"></div>
 
-<!-- ============ وثيقة شهادة وإيصال الاقتراع الرسمي المعتمد للطباعة (A4 Certified Ballot Certificate) ============ -->
+<!-- ============ وثيقة شهادة وإيصال الاقتراع الرسمي المعتمد للطباعة (A4) ============ -->
 <div class="printable-ballot-cert" id="printableBallotCert" aria-hidden="true">
   <div class="cert-border-outer">
     <div class="cert-border-inner">
-      <div class="cert-watermark">معتمد ومشفّر · IUA CSA 2026</div>
+      <div class="cert-watermark">معتمد ومشفّر · IUA CSA</div>
 
       <div class="cert-header">
-        <div class="cert-logo-box">
-          <img src="/logo.png" alt="شعار جمعية الحاسوب">
-        </div>
+        <div class="cert-logo-box"><img src="/logo.png" alt="شعار جمعية الحاسوب"></div>
         <div class="cert-title-box">
           <h4 id="certUnivName">جمهورية السودان · جامعة إفريقيا العالمية</h4>
           <h5 id="certColName">كلية دراسات الحاسوب – أمانة الشؤون العلمية والطلابية</h5>
           <h2>شهادة وإيصال قيد صوت انتخابي رسمي ومشفّر</h2>
-          <p class="cert-election-name" id="certElecDates">انتخابات رئاسة جمعية الحاسوب – الدورة الدستورية 2026</p>
+          <p class="cert-election-name" id="certElecDates">انتخابات رئاسة جمعية الحاسوب – الدورة الدستورية</p>
         </div>
-        <div class="cert-logo-box">
-          <img src="/logo.png" alt="شعار الجامعة">
-        </div>
+        <div class="cert-logo-box"><img src="/logo.png" alt="شعار الجامعة"></div>
       </div>
 
       <div class="cert-security-bar">
         <div class="cert-sec-left">
-          <span>كود القيد الانتخابي المشفر (Digital Hash):</span>
-          <span class="cert-sec-code" id="certReceiptCode">CSA-2026-REG-XXXXX</span>
+          <span>كود القيد الانتخابي الرسمي:</span>
+          <span class="cert-sec-code" id="certReceiptCode">IUA-XXXX-XXXX</span>
         </div>
-        <div class="cert-sec-badge">
-          <span>✓ معتمد ومحصّن بتشفير SHA-256</span>
-        </div>
+        <div class="cert-sec-badge"><span>✓ معتمد بتوقيع رقمي HMAC-SHA256</span></div>
       </div>
 
       <table class="cert-table">
@@ -750,24 +831,21 @@
           </tr>
           <tr>
             <th>قسم الأمانة والنزاهة:</th>
-            <td colspan="3"><b>«أُقسم بالله العظيم أنني أدليت بهذا الصوت بتجرّد وأمانة دون محاباة أو إكراه» (مؤدّى وموثّق) ✓</b></td>
+            <td colspan="3"><b>«أُقسم بالله العظيم أنني أدليت بهذا الصوت بتجرّد وأمانة دون محاباة أو إكراه» ✓</b></td>
           </tr>
           <tr>
             <th>تاريخ وساعة القيد الدستوري:</th>
             <td id="certVoteDate">—</td>
-            <th>سلامة السجل الرقمي:</th>
-            <td style="color:#166534"><b>مطابق لسجل الاقتراع المشفر</b></td>
+            <th>التوقيع الرقمي:</th>
+            <td id="certCryptHash" style="direction:ltr;font-family:monospace;color:#166534;font-weight:700">—</td>
           </tr>
         </tbody>
       </table>
 
       <div class="cert-crypto-box">
-        <div class="cert-barcode">
-          <div class="barcode-lines">||||| | |||| ||| || |||||| || | |||| || |||</div>
-          <small id="certCryptHash">DIGITAL HASH: 8f9b4c2e-csa-2026-sha256</small>
-        </div>
+        <div id="certQrBox" style="background:#fff;padding:4px;border-radius:6px;line-height:0"></div>
         <div class="cert-crypto-desc">
-          <p>هذا الإيصال وثيقة دستورية رسمية صادرة آلياً عن المنصة الإلكترونية المشفرة لجمعية الحاسوب بكلية دراسات الحاسوب. يُحظر تداول أكثر من صوت لكل رقم جامعي، ويخضع سجل الاقتراع للتدقيق الجنائي للشبكة.</p>
+          <p>هذا الإيصال وثيقة دستورية رسمية صادرة آلياً عن المنصة الإلكترونية المشفرة لجمعية الحاسوب. يمكنك مسح رمز الاستجابة السريعة (QR Code) بكاميرا الهاتف للتحقق المباشر من مطابقة الصوت مع السجل الدستوري.</p>
         </div>
       </div>
 
@@ -782,7 +860,7 @@
             <div class="seal-inner">
               <span>خاتم الرئاسة</span>
               <small>IUA · CSA</small>
-              <b>2026</b>
+              <b id="certSealYear">2026</b>
             </div>
           </div>
         </div>
@@ -796,7 +874,6 @@
   </div>
 </div>
 
-
 <div id="toast-wrap" role="status" aria-live="polite"></div>
 
 <!-- ============ مودال تفاصيل ملف المرشح ============ -->
@@ -807,15 +884,34 @@
       <div class="modal-head-tag">ملف المرشح الرئاسي المعتمد</div>
       <h3 id="mName">—</h3>
       <p id="mMeta">—</p>
+      <div class="cand-motto" id="mMotto" style="display:none;margin-top:8px;margin-bottom:0"></div>
     </div>
     <div class="modal-body">
       <div class="modal-sec"><h5>المؤهلات العلمية والتقنية والشهادات</h5><p id="mQual"></p></div>
       <div class="modal-sec"><h5>الخبرات والتجارب القيادية السابقة</h5><p id="mExp"></p></div>
       <div class="modal-sec"><h5>الرؤية الانتخابية وبرنامج تطوير الجمعية</h5><p id="mAch"></p></div>
       <div class="modal-actions">
-        <button class="btn btn-ghost" id="modalShare">مشاركة ملف المرشح</button>
+        <button class="btn btn-ghost" id="modalShare">مشاركة</button>
         <button class="btn btn-ghost" id="modalClose2">إغلاق</button>
         <button class="btn btn-primary" id="modalVote">أصوّت لهذا المرشح الآن</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ مودال مقارنة المرشحين جنباً إلى جنب ============ -->
+<div class="modal-bg" id="compareModal">
+  <div class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="cmpTitle">
+    <div class="modal-head">
+      <button class="modal-close" id="cmpClose" aria-label="إغلاق">✕</button>
+      <div class="modal-head-tag">أداة المفاضلة الدستورية</div>
+      <h3 id="cmpTitle">مقارنة ملفات ورؤى المرشحين</h3>
+      <p>قارن المؤهلات العلمية والخبرات والرؤى الانتخابية بموضوعية وتجرّد قبل اختيار رئيس الجمعية.</p>
+    </div>
+    <div class="modal-body">
+      <div id="compareTableWrap" style="overflow-x:auto"></div>
+      <div class="modal-actions">
+        <button class="btn btn-ghost" id="cmpClose2">إغلاق المقارنة</button>
       </div>
     </div>
   </div>
@@ -829,14 +925,14 @@
         <path d="M12 3v18M6 7l6-4 6 4M4 14l4-2 4 2-4 2zM16 14l4-2 4 2-4 2z"/>
       </svg>
     </div>
-    <h3 id="cfTitle" style="text-align:center">تأكيد أداء قسم وصوت الأمانة</h3>
+    <h3 id="cfTitle" style="text-align:center">تأكيد اعتماد صوت الأمانة</h3>
     <p style="text-align:center;font-size:13px;color:var(--text-secondary);margin-bottom:16px">راجع بياناتك واختيارك بدقة؛ بعد التأكيد يُقفل التصويت نهائياً ولا يمكن التراجع أو التكرار.</p>
     <div class="summary">
       <div class="summary-row"><span>المصوّت:</span><b id="cfName">—</b></div>
       <div class="summary-row"><span>الرقم الجامعي:</span><b id="cfId" style="direction:ltr">—</b></div>
       <div class="summary-row"><span>المرشح المختار:</span><b id="cfCand">—</b></div>
-      <div class="summary-row"><span>سبب الاختيار:</span><b id="cfReason">—</b></div>
-      <div class="summary-row"><span>قسم الأمانة:</span><b style="color:var(--brand)">تم أداؤه بالله العظيم ✓</b></div>
+      <div class="summary-row"><span>مبرر الاختيار:</span><b id="cfReason">—</b></div>
+      <div class="summary-row"><span>قسم الأمانة:</span><b id="cfOathState" style="color:var(--brand)">تم أداؤه بالله العظيم ✓</b></div>
     </div>
     <div class="modal-actions">
       <button class="btn btn-ghost" id="cfCancel">مراجعة وتعديل</button>
@@ -845,6 +941,7 @@
   </div>
 </div>
 
-<script src="/js/app.js?v=72"></script>
+<script src="/js/qr.js?v=80"></script>
+<script src="/js/app.js?v=80"></script>
 </body>
 </html>

@@ -135,7 +135,7 @@ const routes = {
   'GET /api/health': (req, res) => {
     sendJSON(res, 200, {
       status: 'ok',
-      version: '2.0.0',
+      version: '3.0.0',
       uptime: Math.round(process.uptime()),
       db: 'healthy',
       timestamp: new Date().toISOString()
@@ -180,11 +180,28 @@ const routes = {
       university_id: maskUniversityId(c.university_id), // إخفاء جزئي للخصوصية
       batch: c.batch,
       department: c.department,
+      motto: c.motto || '',
       qualifications: c.qualifications,
       experience: c.experience,
       achievements: c.achievements
     }));
     sendJSON(res, 200, { candidates: list });
+  },
+
+  'GET /api/check-eligibility': (req, res) => {
+    const ip = D.clientIp(req);
+    if (rateLimit('elig:' + ip, 30, 10 * 60 * 1000)) {
+      return sendJSON(res, 429, { error: 'محاولات فحص كثيرة، انتظر قليلاً' });
+    }
+    const u = new URL(req.url, 'http://localhost');
+    const idRaw = String(u.searchParams.get('id') || '').trim();
+    if (!idRaw) return sendJSON(res, 400, { error: 'الرقم الجامعي مطلوب' });
+    const status = D.checkVoterEligibility(idRaw);
+    sendJSON(res, 200, {
+      ok: true,
+      ...status,
+      allowedBatches: D.getAllowedBatches()
+    });
   },
 
   'GET /api/results': (req, res) => {
@@ -200,16 +217,43 @@ const routes = {
     if (!code) return sendJSON(res, 400, { error: 'كود الإيصال مطلوب' });
     const vote = D.getVoteByReceipt(code);
     if (!vote) return sendJSON(res, 404, { error: 'لم يُعثر على صوت مسجّل بهذا الإيصال' });
+    const sigValid = D.verifyReceiptSignature(vote);
     sendJSON(res, 200, {
       ok: true,
       receipt: vote.receipt,
+      sig: vote.sig || '',
+      sig_valid: sigValid,
       batch: vote.batch,
       voter_masked: vote.voter_name.charAt(0) + '••• ' + (vote.voter_name.trim().split(' ').slice(-1)[0] || ''),
       uid_masked: vote.university_id.slice(0, 4) + '••••',
       candidate_name: vote.candidate_name || 'المرشح المعتمد',
+      candidate_batch: vote.candidate_batch || '',
+      candidate_department: vote.candidate_department || '',
       reason: vote.reason,
       oath: true,
       created_at: vote.created_at
+    });
+  },
+
+  'GET /api/message-status': (req, res) => {
+    const ip = D.clientIp(req);
+    if (rateLimit('msgstat:' + ip, 25, 10 * 60 * 1000)) {
+      return sendJSON(res, 429, { error: 'محاولات كثيرة، حاول بعد دقائق' });
+    }
+    const u = new URL(req.url, 'http://localhost');
+    const ref = String(u.searchParams.get('ref') || '').trim().toUpperCase();
+    if (!ref) return sendJSON(res, 400, { error: 'كود المرجع مطلوب' });
+    const m = D.getMessageByRef(ref);
+    if (!m) return sendJSON(res, 404, { error: 'لم يُعثر على رسالة أو بلاغ بهذا المرجع' });
+    sendJSON(res, 200, {
+      ok: true,
+      ref: m.ref,
+      sender_masked: m.name.charAt(0) + '••• ' + (m.name.trim().split(' ').slice(-1)[0] || ''),
+      subject: m.subject || 'رسالة عامة',
+      status: m.status,
+      reply: m.reply || '',
+      created_at: m.created_at,
+      replied_at: m.replied_at || ''
     });
   },
 
@@ -230,6 +274,7 @@ const routes = {
     const uid = D.normalizeId(b.university_id);
     const phone = D.normalizePhone(b.whatsapp);
     const department = D.cleanText(b.department, 80);
+    const motto = D.cleanText(b.motto, 140);
     const qualifications = D.cleanText(b.qualifications, 4000);
     const experience = D.cleanText(b.experience, 4000);
     const achievements = D.cleanText(b.achievements, 4000);
@@ -252,7 +297,7 @@ const routes = {
 
     let id;
     try {
-      id = D.addCandidate({ name, university_id: uid, whatsapp: phone, department,
+      id = D.addCandidate({ name, university_id: uid, whatsapp: phone, department, motto,
         qualifications, experience, achievements }, req);
     } catch (e) {
       if (String(e.message || '').includes('UNIQUE'))
@@ -290,13 +335,15 @@ const routes = {
     const candidateId = Number(b.candidate_id);
     const reason = D.cleanText(b.reason, 1500);
     const oath = b.oath === true || b.oath === 'true';
+    const reqReason = D.getSetting('require_reason') !== '0';
+    const reqOath = D.getSetting('require_oath') !== '0';
 
     if (voterName.length < 3) return sendJSON(res, 400, { error: 'اكتب اسمك كاملاً' });
     if (!D.validId(uid))
       return sendJSON(res, 400, { error: 'الرقم الجامعي غير صالح أو غير معتمد للاقتراع' });
-    if (reason.length < 5)
+    if (reqReason && reason.length < 5)
       return sendJSON(res, 400, { error: 'يرجى كتابة سبب اختيارك للمرشح بناءً على الكفاءة والبرنامج (5 أحرف على الأقل)' });
-    if (!oath) return sendJSON(res, 400, { error: 'يجب أداء القسم قبل التصويت' });
+    if (reqOath && !oath) return sendJSON(res, 400, { error: 'يجب أداء القسم قبل التصويت' });
 
     if (D.hasVoted(uid)) {
       // يُسجَّل كمحاولة مشبوهة في سجل التدقيق لمراجعتها يدوياً
@@ -314,7 +361,7 @@ const routes = {
       vote = D.addVote({
         candidate_id: cand.id, voter_name: voterName,
         university_id: uid, batch: D.batchOf(uid),
-        reason
+        reason: reason || 'اختيار وفق الضوابط الدستورية المعتمدة'
       }, req);
     } catch (e) {
       if (String(e.message || '').includes('UNIQUE'))
@@ -322,12 +369,14 @@ const routes = {
       throw e;
     }
     D.audit(uid, 'vote',
-      `صوت لـ: ${cand.name} (رقم ${cand.id}) | المصوّت: ${voterName} | السبب: ${reason.slice(0, 100)} | إيصال: ${vote.receipt}`, req);
+      `صوت لـ: ${cand.name} (رقم ${cand.id}) | المصوّت: ${voterName} | السبب: ${(reason || '—').slice(0, 100)} | إيصال: ${vote.receipt}`, req);
 
     sendJSON(res, 201, {
       ok: true,
       vote_id: vote.id,
       receipt: vote.receipt,
+      sig: vote.sig,
+      created_at: vote.createdAt,
       message: 'شكراً لك! تم تسجيل صوتك بنجاح بأمانة وشفافية.'
     });
   },
@@ -399,6 +448,34 @@ const adminRoutes = {
   'GET /api/admin/candidates': (req, res, url) => {
     const status = url.searchParams.get('status') || 'all';
     sendJSON(res, 200, { candidates: D.listCandidates(status) });
+  },
+  'POST /api/admin/candidates': async (req, res) => {
+    let b;
+    try { b = await readBody(req, 48 * 1024); } catch {
+      return sendJSON(res, 400, { error: 'طلب غير صالح' });
+    }
+    const name = D.cleanText(b.name, 80);
+    const uid = D.normalizeId(b.university_id);
+    const phone = D.normalizePhone(b.whatsapp);
+    const department = D.cleanText(b.department, 80);
+    const motto = D.cleanText(b.motto, 140);
+    const qualifications = D.cleanText(b.qualifications, 4000);
+    const experience = D.cleanText(b.experience, 4000);
+    const achievements = D.cleanText(b.achievements, 4000);
+    const status = ['pending', 'approved', 'rejected'].includes(b.status) ? b.status : 'approved';
+
+    if (name.length < 3) return sendJSON(res, 400, { error: 'اسم المرشح يجب أن لا يقل عن 3 أحرف' });
+    if (!D.validId(uid)) return sendJSON(res, 400, { error: 'الرقم الجامعي غير صالح أو خارج الدفعات المعتمدة' });
+    if (!D.validPhone(phone)) return sendJSON(res, 400, { error: 'رقم الواتساب غير صالح' });
+    if (D.getCandidateByIdNumber(uid)) return sendJSON(res, 409, { error: 'هذا الرقم الجامعي مسجّل مسبقاً كمرشح' });
+
+    const id = D.addCandidate(
+      { name, university_id: uid, whatsapp: phone, department, motto, qualifications, experience, achievements },
+      req,
+      status
+    );
+    D.audit('المدير', 'candidate_admin_add', `إضافة مرشح رسمياً: ${name} (${uid})`, req);
+    sendJSON(res, 201, { ok: true, id, candidate: D.getCandidate(id) });
   },
   'PATCH /api/admin/candidates/:id': async (req, res, url, params) => {
     const c = D.getCandidate(params.id);
@@ -559,9 +636,11 @@ const adminRoutes = {
         'الدفعة الأكاديمية',
         'رقم الواتساب',
         'القسم والتخصص الأكاديمي',
+        'الشعار الانتخابي',
         'المؤهلات والكفاءة',
         'الخبرات السابقة',
         'الإنجازات والرؤية',
+        'الأصوات الحالية',
         'القسم الشرعي بالأمانة',
         'حالة الاعتماد الرسمية',
         'بيانات الجهاز والمتصفح',
@@ -576,9 +655,11 @@ const adminRoutes = {
           c.batch,
           c.whatsapp,
           c.department,
+          c.motto || '',
           c.qualifications,
           c.experience,
           c.achievements,
+          c.vote_count || 0,
           'أقسم بالله العظيم (مؤدّى)',
           c.status === 'approved' ? 'معتمد رسمياً' : (c.status === 'rejected' ? 'مرفوض' : 'بانتظار المراجعة'),
           c.device ? c.device.summary : c.user_agent,
@@ -591,6 +672,7 @@ const adminRoutes = {
       rows.push([
         'رقم السجل',
         'رمز الإيصال المشفر',
+        'التوقيع الرقمي HMAC',
         'اسم الناخب',
         'الرقم الجامعي للناخب',
         'الدفعة الأكاديمية',
@@ -607,6 +689,7 @@ const adminRoutes = {
         rows.push([
           v.id,
           v.receipt,
+          v.sig || '',
           v.voter_name,
           v.university_id,
           v.batch,
@@ -820,7 +903,7 @@ process.on('SIGINT', () => gracefulShutdown('SIGINT'));
 server.listen(PORT, HOST, () => {
   console.log('');
   console.log('  ┌────────────────────────────────────────────────┐');
-  console.log('  │  جمعية الحاسوب – IUA | منصة الانتخابات v2       │');
+  console.log('  │  جمعية الحاسوب – IUA | منصة الانتخابات v3.0     │');
   console.log('  └────────────────────────────────────────────────┘');
   console.log(`  ✔ الموقع       : http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}`);
   console.log(`  ✔ الرابط السري : http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}${PRESIDENT_SECRET_PATH}`);
