@@ -163,18 +163,26 @@ const routes = {
   'GET /api/public-stats': async (req, res) => sendJSON(res, 200, await D.publicStats()),
 
   'GET /api/candidates': async (req, res) => {
-    const list = (await D.listCandidates('approved')).map((c) => ({
-      id: c.id,
-      name: c.name,
-      university_id: maskUniversityId(c.university_id),
-      batch: c.batch,
-      department: c.department,
-      motto: c.motto || '',
-      qualifications: c.qualifications,
-      experience: c.experience,
-      achievements: c.achievements
-    }));
-    sendJSON(res, 200, { candidates: list });
+    const raw = await D.listCandidates('approved');
+    const counts = new Map();
+    const list = raw.map((c) => {
+      if (c.batch) counts.set(c.batch, (counts.get(c.batch) || 0) + 1);
+      return {
+        id: c.id,
+        name: c.name,
+        university_id: maskUniversityId(c.university_id),
+        batch: c.batch,
+        department: c.department,
+        motto: c.motto || '',
+        qualifications: c.qualifications,
+        experience: c.experience,
+        achievements: c.achievements
+      };
+    });
+    const byBatch = [...counts.entries()]
+      .sort((a, b) => b[0].localeCompare(a[0]))
+      .map(([batch, count]) => ({ batch, count }));
+    sendJSON(res, 200, { candidates: list, byBatch });
   },
 
   'GET /api/check-eligibility': async (req, res) => {
@@ -273,7 +281,7 @@ const routes = {
 
     if (name.length < 3) return sendJSON(res, 400, { error: 'اكتب اسمك الثلاثي كاملاً' });
     if (!(await D.validId(uid)))
-      return sendJSON(res, 400, { error: 'الرقم الجامعي غير صالح أو غير معتمد للترشيح' });
+      return sendJSON(res, 400, { error: await D.rejectionReason(uid) });
     if (!D.validPhone(phone))
       return sendJSON(res, 400, { error: 'رقم الواتساب غير صحيح (مثال: 0912345678 أو +249912345678)' });
     if (qualifications.length < 10)
@@ -332,7 +340,7 @@ const routes = {
 
     if (voterName.length < 3) return sendJSON(res, 400, { error: 'اكتب اسمك كاملاً' });
     if (!(await D.validId(uid)))
-      return sendJSON(res, 400, { error: 'الرقم الجامعي غير صالح أو غير معتمد للاقتراع' });
+      return sendJSON(res, 400, { error: await D.rejectionReason(uid) });
     if (reqReason && reason.length < 5)
       return sendJSON(res, 400, { error: 'يرجى كتابة سبب اختيارك للمرشح بناءً على الكفاءة والبرنامج (5 أحرف على الأقل)' });
     if (reqOath && !oath) return sendJSON(res, 400, { error: 'يجب أداء القسم قبل التصويت' });
@@ -458,7 +466,7 @@ const adminRoutes = {
     const status = ['pending', 'approved', 'rejected'].includes(b.status) ? b.status : 'approved';
 
     if (name.length < 3) return sendJSON(res, 400, { error: 'اسم المرشح يجب أن لا يقل عن 3 أحرف' });
-    if (!(await D.validId(uid))) return sendJSON(res, 400, { error: 'الرقم الجامعي غير صالح أو خارج الدفعات المعتمدة' });
+    if (!(await D.validId(uid))) return sendJSON(res, 400, { error: await D.rejectionReason(uid) });
     if (!D.validPhone(phone)) return sendJSON(res, 400, { error: 'رقم الواتساب غير صالح' });
     if (await D.getCandidateByIdNumber(uid)) return sendJSON(res, 409, { error: 'هذا الرقم الجامعي مسجّل مسبقاً كمرشح' });
 

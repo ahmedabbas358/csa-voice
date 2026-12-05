@@ -388,7 +388,7 @@ function updateCandFiltersAndSummary() {
     if (pendingCnt > 0) bulkBtn.textContent = `✓ اعتماد المعلّقين (${pendingCnt})`;
   }
   const sel = $('#adminCandBatchFilter');
-  const sortedBatches = [...counts.keys()].sort();
+  const sortedBatches = [...counts.keys()].sort((a, b) => b.localeCompare(a));
   if (sel) {
     sel.innerHTML = `<option value="all">جميع الدفعات (${cachedCands.length})</option>` +
       sortedBatches.map(b => `<option value="${esc(b)}">${esc(b)} (${counts.get(b)})</option>`).join('');
@@ -628,7 +628,7 @@ function populateVoteFilters() {
       bMap.set(b, (bMap.get(b) || 0) + 1);
     }
     bSel.innerHTML = `<option value="all">جميع الدفعات (${cachedVotes.length})</option>` +
-      [...bMap.keys()].sort().map(b => `<option value="${esc(b)}">${esc(b)} (${bMap.get(b)})</option>`).join('');
+      [...bMap.keys()].sort((a, b) => b.localeCompare(a)).map(b => `<option value="${esc(b)}">${esc(b)} (${bMap.get(b)})</option>`).join('');
     if ([...bSel.options].some(o => o.value === voteBatchFilter)) bSel.value = voteBatchFilter;
     else { bSel.value = 'all'; voteBatchFilter = 'all'; }
   }
@@ -1098,7 +1098,7 @@ function parseBatchesInput(raw) {
   return [...new Set(
     String(raw == null ? '' : raw)
       .split(/[,،;\s\n]+/)
-      .map(s => s.trim().toUpperCase().replace(/[^A-Z0-9_\-*]/g, ''))
+      .map(s => s.trim().toUpperCase().replace(/[^A-Z0-9_\-*<=]/g, ''))
       .filter(Boolean)
   )];
 }
@@ -1113,7 +1113,17 @@ function updateBatchesPreview() {
   });
   if (prev) {
     if (list.includes('*') || list.includes('ALL')) {
-      prev.innerHTML = '<b style="color:var(--brand)">✓ وضع القبول المفتوح (*): يُسمح بجميع دفعات الكلية ST19, ST20, ST21, ST22, ST23, ST24... تلقائياً.</b>';
+      prev.innerHTML = '<b style="color:var(--brand)">✓ وضع القبول المفتوح (*): يُسمح بجميع دفعات الكلية ST22, ST21, ST20, ST19... تلقائياً.</b>';
+    } else if (list.some(x => /^[A-Z]{1,6}<=\d{1,2}$/.test(x))) {
+      const desc = list.map(x => {
+        const mr = x.match(/^([A-Z]{1,6})<=(\d{1,2})$/);
+        if (mr) {
+          const p = mr[1], n = Number(mr[2]);
+          return `<b>${esc(x)}</b>: يُقبل ${esc(p)}${mr[2]} وما دونها (${esc(p)}${mr[2]}, ${esc(p)}${String(n - 1).padStart(2, '0')}, ${esc(p)}${String(n - 2).padStart(2, '0')}...) — ويُرفض ${esc(p)}${n + 1} فأعلى`;
+        }
+        return `<b>${esc(x)}</b>`;
+      }).join(' · ');
+      prev.innerHTML = `<span style="color:var(--brand)">✓ ${desc}</span>`;
     } else if (list.length) {
       prev.innerHTML = `الدفعات المعتمدة حالياً (${list.length}): <b style="color:var(--brand)">${list.map(esc).join(' · ')}</b>`;
     } else {
@@ -1319,12 +1329,14 @@ $('#batchQuickChips')?.addEventListener('click', e => {
   const code = b.dataset.batch;
   if (code === '*') {
     $('#set-allowed_batches').value = '*';
+  } else if (code.includes('<=')) {
+    $('#set-allowed_batches').value = code;
   } else {
-    const list = parseBatchesInput($('#set-allowed_batches').value).filter(x => x !== '*' && x !== 'ALL');
+    const list = parseBatchesInput($('#set-allowed_batches').value).filter(x => x !== '*' && x !== 'ALL' && !x.includes('<='));
     const idx = list.indexOf(code);
     if (idx >= 0) list.splice(idx, 1);
     else list.push(code);
-    list.sort();
+    list.sort((a, b) => b.localeCompare(a));
     $('#set-allowed_batches').value = list.join(', ');
   }
   markSettingsDirty(true);

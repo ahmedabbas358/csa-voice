@@ -903,22 +903,21 @@ tr:hover td { background: var(--bg-card-hover); }
           </p>
           <div class="admin-grid-1">
             <div class="field">
-              <label>الدفعات الأكاديمية المصرح لها بالاقتراع والترشح (مفصولة بفواصل أو مسافات، أو * لقبول جميع دفعات الكلية)</label>
-              <input class="input" id="set-allowed_batches" placeholder="مثال: ST19, ST20, ST21, ST22, ST23, ST24, ST25, ST26" maxlength="200" style="direction:ltr;text-align:right">
+              <label>الدفعات الأكاديمية المصرح لها بالاقتراع والترشح (استخدم <code>ST&lt;=22</code> لقبول ST22 وما دونها، أو فواصل، أو <code>*</code> للكل)</label>
+              <input class="input" id="set-allowed_batches" placeholder="مثال: ST<=22 أو ST22, ST21, ST20, ST19" maxlength="200" style="direction:ltr;text-align:right">
               <div class="batch-quick-wrap" id="batchQuickChips">
-                <button type="button" class="batch-chip-toggle" data-batch="ST19">ST19</button>
-                <button type="button" class="batch-chip-toggle" data-batch="ST20">ST20</button>
-                <button type="button" class="batch-chip-toggle" data-batch="ST21">ST21</button>
+                <button type="button" class="batch-chip-toggle" data-batch="ST<=22">ST22 وتحت (ST<=22)</button>
                 <button type="button" class="batch-chip-toggle" data-batch="ST22">ST22</button>
-                <button type="button" class="batch-chip-toggle" data-batch="ST23">ST23</button>
-                <button type="button" class="batch-chip-toggle" data-batch="ST24">ST24</button>
-                <button type="button" class="batch-chip-toggle" data-batch="ST25">ST25</button>
-                <button type="button" class="batch-chip-toggle" data-batch="ST26">ST26</button>
+                <button type="button" class="batch-chip-toggle" data-batch="ST21">ST21</button>
+                <button type="button" class="batch-chip-toggle" data-batch="ST20">ST20</button>
+                <button type="button" class="batch-chip-toggle" data-batch="ST19">ST19</button>
+                <button type="button" class="batch-chip-toggle" data-batch="ST18">ST18</button>
+                <button type="button" class="batch-chip-toggle" data-batch="ST17">ST17</button>
                 <button type="button" class="batch-chip-toggle" data-batch="*">* (كافة الدفعات)</button>
               </div>
               <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px" id="batchPresetBtns">
-                <button type="button" class="preset-chip" data-bpreset="ST22, ST23, ST24, ST25, ST26">ST22 وتحت (ST22..ST26)</button>
-                <button type="button" class="preset-chip" data-bpreset="ST19, ST20, ST21, ST22, ST23, ST24, ST25, ST26">الكل (ST19..ST26)</button>
+                <button type="button" class="preset-chip" data-bpreset="ST<=22">ST22 وتحت (ST22..ST01 — الموصى به)</button>
+                <button type="button" class="preset-chip" data-bpreset="ST22, ST21, ST20">ST20..ST22 فقط</button>
                 <button type="button" class="preset-chip" data-bpreset="*">قبول أي دفعة تلقائياً (*)</button>
               </div>
               <small class="hint" id="batchParsedPreview">الدفعات المعتمدة حالياً: —</small>
@@ -1014,7 +1013,7 @@ tr:hover td { background: var(--bg-card-hover); }
     <div class="modal-body">
       <form id="addCandForm" class="form-grid">
         <div class="field"><label>الاسم الكامل <em>*</em></label><input class="input" id="ac-name" required maxlength="80"></div>
-        <div class="field"><label>الرقم الجامعي <em>*</em></label><input class="input" id="ac-uid" placeholder="ST21XXXXX" required maxlength="28" style="direction:ltr;text-align:right"></div>
+        <div class="field"><label>الرقم الجامعي <em>*</em></label><input class="input" id="ac-uid" placeholder="ST22XXXXX" required maxlength="28" style="direction:ltr;text-align:right"></div>
         <div class="field"><label>الواتساب <em>*</em></label><input class="input" id="ac-wa" placeholder="0912345678" required maxlength="20" style="direction:ltr;text-align:right"></div>
         <div class="field"><label>التخصص الأكاديمي</label><input class="input" id="ac-dep" placeholder="علوم الحاسوب / IT" maxlength="80"></div>
         <div class="field full"><label>الشعار الانتخابي</label><input class="input" id="ac-motto" maxlength="140"></div>

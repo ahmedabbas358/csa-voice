@@ -34,7 +34,7 @@ const DEFAULT_SETTINGS = {
   banner_enabled: '0',
   banner_text: 'الدورة الانتخابية مفتوحة رسمياً للاقتراع والترشح الرئاسي وفق معايير الكفاءة والأمانة.',
   banner_level: 'info',
-  allowed_batches: 'ST19, ST20, ST21, ST22, ST23, ST24, ST25, ST26',
+  allowed_batches: 'ST<=22',
   require_reason: '1',
   require_oath: '1',
   support_whatsapp: '+249912345678',
@@ -53,10 +53,10 @@ function normalizeId(raw) {
   return String(raw || '').trim().toUpperCase().replace(/\s+/g, '').slice(0, 28);
 }
 function parseBatches(raw) {
-  if (raw == null) return ['ST19', 'ST20', 'ST21', 'ST22', 'ST23', 'ST24', 'ST25', 'ST26'];
+  if (raw == null) return ['ST<=22'];
   return String(raw)
     .split(/[,،;\n\r\t ]+/)
-    .map((s) => s.trim().toUpperCase().replace(/[^A-Z0-9_\-*]/g, ''))
+    .map((s) => s.trim().toUpperCase().replace(/[^A-Z0-9_\-*<=]/g, ''))
     .filter(Boolean);
 }
 function formatBatchesString(raw) {
@@ -68,17 +68,69 @@ function isIdValidForBatches(raw, batches) {
   if (!id || id.length < 5 || id.length > 28) return false;
   if (!/^[A-Z0-9_\-\.]{5,28}$/i.test(id)) return false;
   if (!batches || batches.length === 0) return true;
-  if (batches.includes('*') || batches.includes('ALL')) return /^ST\d{2}/.test(id) || /^[A-Z]{2,4}\d{2}/.test(id);
-  return batches.some((b) => id.startsWith(b));
+  for (const b of batches) {
+    if (b === '*' || b === 'ALL') {
+      if (/^ST\d{2}/.test(id) || /^[A-Z]{2,4}\d{2}/.test(id)) return true;
+      continue;
+    }
+    const maxRule = b.match(/^([A-Z]{1,6})<=(\d{1,2})$/);
+    if (maxRule) {
+      const [, prefix, maxStr] = maxRule;
+      const m = id.match(new RegExp('^' + prefix + '(\\d{2})'));
+      if (m) {
+        const num = Number(m[1]);
+        if (num >= 1 && num <= Number(maxStr)) return true;
+      }
+      continue;
+    }
+    if (id.startsWith(b)) return true;
+  }
+  return false;
+}
+function explainBatchRejection(raw, batches) {
+  const id = normalizeId(raw);
+  if (!id || id.length < 5) return 'الرقم الجامعي قصير جداً (5 خانات على الأقل)';
+  for (const b of (batches || [])) {
+    const maxRule = b.match(/^([A-Z]{1,6})<=(\d{1,2})$/);
+    if (maxRule) {
+      const [, prefix, maxStr] = maxRule;
+      const m = id.match(new RegExp('^' + prefix + '(\\d{2})'));
+      if (m && Number(m[1]) > Number(maxStr)) {
+        return `الدفعة ${prefix}${m[1]} غير مصرح لها (المقبول ${prefix}${maxStr} وما دونها رقمياً فقط، والأعلى مرفوض)`;
+      }
+      return `صيغة الرقم الجامعي يجب أن تبدأ بـ ${prefix} حتى الدفعة ${prefix}${maxStr} فقط`;
+    }
+  }
+  return 'الرقم الجامعي خارج الدفعات المصرح لها حالياً';
 }
 function detectBatchForBatches(raw, batches) {
   const id = normalizeId(raw);
-  const sorted = (batches || []).filter(b => b !== '*' && b !== 'ALL').slice().sort((a, b) => b.length - a.length);
-  for (const b of sorted) {
+  const literal = (batches || []).filter(b => b !== '*' && b !== 'ALL' && !b.includes('<=')).slice().sort((a, b) => b.length - a.length);
+  for (const b of literal) {
     if (id.startsWith(b)) return b;
   }
-  const stMatch = id.match(/^([A-Z]{2,4}\d{2})/);
+  const stMatch = id.match(/^([A-Z]{1,6}\d{2})/);
   return stMatch ? stMatch[1] : id.slice(0, 4);
+}
+function expandDisplayBatches(batches) {
+  const out = [];
+  for (const b of (batches || [])) {
+    if (b === '*' || b === 'ALL') {
+      out.push('ST22', 'ST21', 'ST20', 'ST19');
+      continue;
+    }
+    const maxRule = b.match(/^([A-Z]{1,6})<=(\d{1,2})$/);
+    if (maxRule) {
+      const prefix = maxRule[1];
+      const maxNum = Number(maxRule[2]);
+      for (let i = 0; i < 4 && (maxNum - i) >= 1; i++) {
+        out.push(prefix + String(maxNum - i).padStart(2, '0'));
+      }
+      continue;
+    }
+    out.push(b);
+  }
+  return [...new Set(out)];
 }
 function normalizePhone(raw) {
   return String(raw || '').replace(/[\s\-().]/g, '').slice(0, 20);
@@ -234,7 +286,7 @@ function buildPublicConfigPayload(s) {
     banner_enabled: s.banner_enabled === '1',
     banner_text: s.banner_text || '',
     banner_level: s.banner_level || 'info',
-    allowed_batches: s.allowed_batches ?? 'ST19, ST20, ST21, ST22, ST23, ST24, ST25, ST26',
+    allowed_batches: s.allowed_batches ?? 'ST<=22',
     require_reason: s.require_reason !== '0',
     require_oath: s.require_oath !== '0',
     support_whatsapp: s.support_whatsapp || '',
@@ -276,7 +328,7 @@ function computeResultsFromCollections(candidates, votes) {
   });
 
   const byBatch = [...batchCounts.entries()]
-    .sort((a, b) => a[0].localeCompare(b[0]))
+    .sort((a, b) => b[0].localeCompare(a[0]))
     .map(([batch, n]) => ({ batch, votes: n }));
 
   return {
@@ -294,7 +346,7 @@ function computeResultsFromCollections(candidates, votes) {
 function computeStatsFromCollections(candidates, votes, messages, auditLog, batches) {
   const dayAgoIso = new Date(Date.now() - 86400000).toISOString();
   const byBatchMap = {};
-  for (const b of batches) if (b !== '*' && b !== 'ALL') byBatchMap[b] = 0;
+  for (const b of expandDisplayBatches(batches)) byBatchMap[b] = 0;
 
   const candByBatchMap = {};
   for (const c of candidates) {
@@ -303,6 +355,7 @@ function computeStatsFromCollections(candidates, votes, messages, auditLog, batc
     candByBatchMap[c.batch].total++;
     if (c.status === 'approved') candByBatchMap[c.batch].approved++;
     else if (c.status === 'pending') candByBatchMap[c.batch].pending++;
+    if (byBatchMap[c.batch] === undefined) byBatchMap[c.batch] = 0;
   }
 
   const ipSet = new Set();
@@ -319,9 +372,9 @@ function computeStatsFromCollections(candidates, votes, messages, auditLog, batc
   }
 
   const byBatch = Object.entries(byBatchMap)
-    .sort((a, b) => a[0].localeCompare(b[0]))
+    .sort((a, b) => b[0].localeCompare(a[0]))
     .map(([batch, count]) => ({ batch, votes: count }));
-  const candidatesByBatch = Object.values(candByBatchMap).sort((a, b) => a.batch.localeCompare(b.batch));
+  const candidatesByBatch = Object.values(candByBatchMap).sort((a, b) => b.batch.localeCompare(a.batch));
   const activeBatchCount = byBatch.filter((b) => b.votes > 0).length;
   const failed24h = auditLog.filter(
     (a) => a.action === 'admin_login_failed' && String(a.created_at) >= dayAgoIso
@@ -785,6 +838,7 @@ function createBlobDriver() {
         normalized: uid,
         valid,
         batch,
+        rejectionReason: valid ? '' : explainBatchRejection(uid, batches),
         alreadyVoted: valid ? (vRes.data.items || []).some((v) => v.university_id === uid) : false,
         hasNominated: valid ? (cRes.data.items || []).some((c) => c.university_id === uid) : false,
         allowedBatches: batches
@@ -897,16 +951,20 @@ function createBlobDriver() {
         readJson(PATHS.votes, colFactory)
       ]);
       const isPub = s.results_public === '1';
-      const approvedCount = (cRes.data.items || []).filter((c) => c.status === 'approved').length;
+      const candidatesList = cRes.data.items || [];
+      const approvedCands = candidatesList.filter((c) => c.status === 'approved');
+      const candCounts = new Map();
+      for (const c of approvedCands) if (c.batch) candCounts.set(c.batch, (candCounts.get(c.batch) || 0) + 1);
       const votes = vRes.data.items || [];
       const batchCounts = new Map();
       if (isPub) {
         for (const v of votes) if (v.batch) batchCounts.set(v.batch, (batchCounts.get(v.batch) || 0) + 1);
       }
       return {
-        candidates: approvedCount,
+        candidates: approvedCands.length,
+        candidatesByBatch: [...candCounts.entries()].sort((a, b) => b[0].localeCompare(a[0])).map(([batch, n]) => ({ batch, count: n })),
         votes: isPub ? votes.length : 0,
-        byBatch: isPub ? [...batchCounts.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([batch, n]) => ({ batch, votes: n })) : [],
+        byBatch: isPub ? [...batchCounts.entries()].sort((a, b) => b[0].localeCompare(a[0])).map(([batch, n]) => ({ batch, votes: n })) : [],
         results_public: isPub
       };
     },
@@ -919,6 +977,9 @@ function createBlobDriver() {
       ]);
       const config = buildPublicConfigPayload(s);
       const candidatesList = cRes.data.items || [];
+      const approvedCands = candidatesList.filter((c) => c.status === 'approved');
+      const candCounts = new Map();
+      for (const c of approvedCands) if (c.batch) candCounts.set(c.batch, (candCounts.get(c.batch) || 0) + 1);
       const votesList = vRes.data.items || [];
       const isPub = config.results_public;
       const batchCounts = new Map();
@@ -928,9 +989,10 @@ function createBlobDriver() {
       return {
         config,
         stats: {
-          candidates: candidatesList.filter((c) => c.status === 'approved').length,
+          candidates: approvedCands.length,
+          candidatesByBatch: [...candCounts.entries()].sort((a, b) => b[0].localeCompare(a[0])).map(([batch, n]) => ({ batch, count: n })),
           votes: isPub ? votesList.length : 0,
-          byBatch: isPub ? [...batchCounts.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([batch, n]) => ({ batch, votes: n })) : [],
+          byBatch: isPub ? [...batchCounts.entries()].sort((a, b) => b[0].localeCompare(a[0])).map(([batch, n]) => ({ batch, votes: n })) : [],
           results_public: isPub
         },
         candidates: sanitizePublicCandidates(candidatesList),
@@ -1267,6 +1329,7 @@ function createSqliteDriver() {
       const batch = valid ? detectBatchForBatches(uid, batches) : '';
       return {
         normalized: uid, valid, batch,
+        rejectionReason: valid ? '' : explainBatchRejection(uid, batches),
         alreadyVoted: valid ? !!db.prepare('SELECT id FROM votes WHERE university_id = ?').get(uid) : false,
         hasNominated: valid ? !!db.prepare('SELECT id FROM candidates WHERE university_id = ?').get(uid) : false,
         allowedBatches: batches
@@ -1305,17 +1368,22 @@ function createSqliteDriver() {
     },
     async publicStats() {
       const isPub = getS('results_public') === '1';
-      const c = Number(db.prepare(`SELECT COUNT(*) AS n FROM candidates WHERE status='approved'`).get().n);
+      const approved = db.prepare(`SELECT batch, COUNT(*) AS n FROM candidates WHERE status='approved' GROUP BY batch ORDER BY batch DESC`).all();
+      const c = approved.reduce((acc, r) => acc + Number(r.n), 0);
+      const candidatesByBatch = approved.map((r) => ({ batch: r.batch, count: Number(r.n) }));
       const votes = isPub ? Number(db.prepare('SELECT COUNT(*) AS n FROM votes').get().n) : 0;
       const byBatch = isPub
-        ? db.prepare('SELECT batch, COUNT(*) AS n FROM votes GROUP BY batch ORDER BY batch').all().map((b) => ({ batch: b.batch, votes: Number(b.n) }))
+        ? db.prepare('SELECT batch, COUNT(*) AS n FROM votes GROUP BY batch ORDER BY batch DESC').all().map((b) => ({ batch: b.batch, votes: Number(b.n) }))
         : [];
-      return { candidates: c, votes, byBatch, results_public: isPub };
+      return { candidates: c, candidatesByBatch, votes, byBatch, results_public: isPub };
     },
     async bootstrapPublic() {
       const s = allS();
       const config = buildPublicConfigPayload(s);
       const cands = db.prepare('SELECT * FROM candidates').all();
+      const approvedCands = cands.filter((c) => c.status === 'approved');
+      const candCounts = new Map();
+      for (const c of approvedCands) if (c.batch) candCounts.set(c.batch, (candCounts.get(c.batch) || 0) + 1);
       const votes = db.prepare('SELECT * FROM votes').all();
       const isPub = config.results_public;
       const batchCounts = new Map();
@@ -1323,9 +1391,10 @@ function createSqliteDriver() {
       return {
         config,
         stats: {
-          candidates: cands.filter((c) => c.status === 'approved').length,
+          candidates: approvedCands.length,
+          candidatesByBatch: [...candCounts.entries()].sort((a, b) => b[0].localeCompare(a[0])).map(([batch, n]) => ({ batch, count: n })),
           votes: isPub ? votes.length : 0,
-          byBatch: isPub ? [...batchCounts.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([batch, n]) => ({ batch, votes: n })) : [],
+          byBatch: isPub ? [...batchCounts.entries()].sort((a, b) => b[0].localeCompare(a[0])).map(([batch, n]) => ({ batch, votes: n })) : [],
           results_public: isPub
         },
         candidates: sanitizePublicCandidates(cands),
@@ -1399,6 +1468,7 @@ module.exports = {
   setSettingsBulk: (patch) => engine.setSettingsBulk(patch),
   getAllowedBatches: async () => parseBatches(await engine.getSetting('allowed_batches')),
   validId: async (raw) => isIdValidForBatches(raw, parseBatches(await engine.getSetting('allowed_batches'))),
+  rejectionReason: async (raw) => explainBatchRejection(raw, parseBatches(await engine.getSetting('allowed_batches'))),
   batchOf: async (raw) => detectBatchForBatches(raw, parseBatches(await engine.getSetting('allowed_batches'))),
 
   hashPassword,

@@ -94,10 +94,27 @@ async function runAllTests() {
   const boot = await req('GET', '/api/bootstrap');
   assert(boot.status === 200 && boot.json && boot.json.config && boot.json.stats, 'مسار التهيئة الموحد /api/bootstrap يعمل بنجاح');
 
-  const eligOk = await req('GET', '/api/check-eligibility?id=ST230001');
-  assert(eligOk.status === 200 && eligOk.json.valid === true && eligOk.json.batch === 'ST23', 'فحص أهلية الدفعة الديناميكي ST23 يعمل بنجاح');
+  for (const id of ['ST220001', 'ST210001', 'ST200001', 'ST190001', 'ST180001']) {
+    const r = await req('GET', '/api/check-eligibility?id=' + id);
+    assert(r.status === 200 && r.json.valid === true && r.json.batch === id.slice(0, 4), `أهلية ${id} (${id.slice(0, 4)}) مقبولة`);
+  }
+  for (const id of ['ST230001', 'ST240001']) {
+    const r = await req('GET', '/api/check-eligibility?id=' + id);
+    assert(r.status === 200 && r.json.valid === false && String(r.json.rejectionReason || '').includes(id.slice(0, 4)), `أهلية ${id} الأعلى من ST22 مرفوضة بسبب واضح`);
+  }
   const eligBad = await req('GET', '/api/check-eligibility?id=BAD999');
-  assert(eligBad.status === 200 && eligBad.json.valid === false, 'رفض الأرقام خارج الدفعات المعتمدة يعمل بنجاح');
+  assert(eligBad.status === 200 && eligBad.json.valid === false, 'رفض الأرقام خارج البنية المعتمدة يعمل بنجاح');
+
+  const nomRejected = await req('POST', '/api/nominate', {
+    name: 'مرشح مرفوض دفعة أعلى',
+    university_id: 'ST23NOM01',
+    whatsapp: '+249912345670',
+    department: 'علوم الحاسوب',
+    qualifications: 'مؤهلات اختبارية للتحقق من رفض ST23',
+    experience: 'خبرات اختبارية للتحقق من رفض ST23',
+    oath: true
+  });
+  assert(nomRejected.status === 400, 'ترشح دفعة ST23 مرفوض من الخادم برمز 400');
 
   // 5. قناة التواصل ومتابعة البلاغ برقم المرجع
   console.log('\n[5] فحص قناة التواصل المباشر وتتبع الرد برقم المرجع');
@@ -142,32 +159,68 @@ async function runAllTests() {
   const msgStatus2 = await req('GET', '/api/message-status?ref=' + encodeURIComponent(msgRef));
   assert(msgStatus2.json.status === 'replied' && msgStatus2.json.reply.includes('رد اختباري'), 'تحديث حالة البلاغ والرد يظهر للطالب برقم المرجع');
 
-  // إضافة مرشح يدوياً من الرئاسة
-  const addCand = await req('POST', '/api/admin/candidates', {
-    name: 'مرشح اختباري آلي',
-    university_id: 'ST21TEST99',
-    whatsapp: '+249912345679',
-    department: 'علوم الحاسوب',
-    motto: 'نحو التميز والريادة',
-    qualifications: 'بكالوريوس مع مرتبة الشرف في اختبارات الأنظمة',
-    experience: 'قيادة مشاريع برمجية متكاملة',
-    achievements: 'تطوير منصة متكاملة',
-    status: 'approved'
-  }, adminHeaders);
-  assert(addCand.status === 201 && addCand.json.id, 'إضافة مرشح يدوياً عبر الرئاسة POST /api/admin/candidates نجحت');
-  const testCandId = addCand.json.id;
+  // إضافة عدة مرشحين داخل السنة الواحدة (ST22) ودفعة ST21
+  const createdCandIds = [];
+  for (const c of [
+    { name: 'مرشح أول ST22', university_id: 'ST22CAND01', whatsapp: '+249912345671', department: 'علوم الحاسوب' },
+    { name: 'مرشح ثانٍ ST22', university_id: 'ST22CAND02', whatsapp: '+249912345672', department: 'تقنية المعلومات' },
+    { name: 'مرشح ثالث ST21', university_id: 'ST21TEST99', whatsapp: '+249912345679', department: 'علوم الحاسوب' }
+  ]) {
+    const addCand = await req('POST', '/api/admin/candidates', {
+      ...c,
+      motto: 'نحو التميز والريادة',
+      qualifications: 'بكالوريوس مع مرتبة الشرف في اختبارات الأنظمة',
+      experience: 'قيادة مشاريع برمجية متكاملة',
+      achievements: 'تطوير منصة متكاملة',
+      status: 'approved'
+    }, adminHeaders);
+    assert(addCand.status === 201 && addCand.json.id, `إضافة ${c.name} (${c.university_id}) عبر الرئاسة نجحت`);
+    createdCandIds.push(addCand.json.id);
+  }
+  const testCandId = createdCandIds[0];
 
-  // التصويت واستلام إيصال وتوقيع HMAC
-  const castVote = await req('POST', '/api/vote', {
-    voter_name: 'مصوت اختباري للتحقق',
-    university_id: 'ST23VOTE88',
+  const pubCands = await req('GET', '/api/candidates');
+  const st22Group = (pubCands.json.byBatch || []).find(g => g.batch === 'ST22');
+  assert(pubCands.status === 200 && st22Group && st22Group.count >= 2, 'تجميع تعدد المرشحين داخل دفعة ST22 يعمل بنجاح');
+
+  // تصويت عدة مصوتين من ST22 وما دونها + رفض ST23 + منع التكرار لنفس الرقم الجامعي
+  const voteBad = await req('POST', '/api/vote', {
+    voter_name: 'مصوت مرفوض ST23',
+    university_id: 'ST23VOTE99',
     candidate_id: testCandId,
-    reason: 'البرنامج القيادي والكفاءة المثبتة',
+    reason: 'تجربة رفض الدفعة الأعلى',
     oath: true
   });
-  assert(castVote.status === 201 && castVote.json.receipt && castVote.json.sig, 'تصويت ST23 وإصدار الإيصال وتوقيع HMAC نجحا');
+  assert(voteBad.status === 400, 'تصويت ST23 مرفوض برمز 400');
 
-  const verifyVote = await req('GET', '/api/verify?code=' + encodeURIComponent(castVote.json.receipt));
+  let firstReceipt = null;
+  for (const v of [
+    { name: 'مصوت أول ST22', uid: 'ST22VOTE88', cid: createdCandIds[0] },
+    { name: 'مصوت ثانٍ ST22', uid: 'ST22VOTE89', cid: createdCandIds[1] },
+    { name: 'مصوت ثالث ST21', uid: 'ST21VOTE90', cid: createdCandIds[2] },
+    { name: 'مصوت رابع ST20', uid: 'ST20VOTE91', cid: createdCandIds[0] }
+  ]) {
+    const cast = await req('POST', '/api/vote', {
+      voter_name: v.name,
+      university_id: v.uid,
+      candidate_id: v.cid,
+      reason: 'البرنامج القيادي والكفاءة المثبتة',
+      oath: true
+    });
+    assert(cast.status === 201 && cast.json.receipt && cast.json.sig, `تصويت ${v.uid} على نفس الشبكة نجح وإيصال HMAC صادر`);
+    if (!firstReceipt) firstReceipt = cast.json.receipt;
+  }
+
+  const dupVote = await req('POST', '/api/vote', {
+    voter_name: 'محاولة تكرار',
+    university_id: 'ST22VOTE88',
+    candidate_id: testCandId,
+    reason: 'تكرار غير مسموح',
+    oath: true
+  });
+  assert(dupVote.status === 409, 'منع تكرار التصويت لنفس الرقم الجامعي يعمل برمز 409');
+
+  const verifyVote = await req('GET', '/api/verify?code=' + encodeURIComponent(firstReceipt));
   assert(verifyVote.status === 200 && verifyVote.json.sig_valid === true, 'التحقق من الإيصال وتطابق التوقيع الرقمي HMAC سليم 100%');
 
   const expRes = await req('GET', '/api/admin/export?type=results', null, adminHeaders);
@@ -179,22 +232,24 @@ async function runAllTests() {
   const prevResPublic = adminMe.json.settings.results_public;
   const pubOn = await req('PUT', '/api/admin/settings', {
     results_public: '1',
-    allowed_batches: 'ST20، ST21، ST22، ST23، ST24'
+    allowed_batches: 'ST20، ST21، ST22'
   }, adminHeaders);
   assert(pubOn.status === 200 && pubOn.json.settings.results_public === '1', 'تفعيل إعلان النتائج للجمهور نجح');
-  assert(pubOn.json.settings.allowed_batches.includes('ST24'), 'تطبيع الفواصل العربية للدفعات ST24 نجح');
+  assert(pubOn.json.settings.allowed_batches.includes('ST20'), 'تطبيع الفواصل العربية للدفعات نجح');
 
   const liveRes = await req('GET', '/api/results');
-  assert(liveRes.status === 200 && liveRes.json.results.total >= 1, 'النتائج العامة /api/results متاحة فوراً بعد الفتح');
+  assert(liveRes.status === 200 && liveRes.json.results.total >= 4, 'النتائج العامة /api/results متاحة فوراً وتجمع كافة المصوتين والمرشحين');
   const liveBoot = await req('GET', '/api/bootstrap');
   assert(liveBoot.status === 200 && liveBoot.json.config.results_public === true && liveBoot.json.results, '/api/bootstrap يعكس فتح النتائج فوراً');
 
   // إعادة الإعدادات وتنظيف سجلات الاختبار
   await req('PUT', '/api/admin/settings', {
     results_public: prevResPublic || '0',
-    allowed_batches: prevBatches || 'ST20, ST21, ST22, ST23'
+    allowed_batches: prevBatches || 'ST<=22'
   }, adminHeaders);
-  await req('DELETE', `/api/admin/candidates/${testCandId}?force=1`, null, adminHeaders);
+  for (const cid of createdCandIds) {
+    await req('DELETE', `/api/admin/candidates/${cid}?force=1`, null, adminHeaders);
+  }
   await req('DELETE', `/api/admin/messages/${createdMsg.id}`, null, adminHeaders);
   console.log('  ✔ تم تنظيف بيانات الاختبار المؤقتة وإعادة الإعدادات لحالتها الأصلية');
 

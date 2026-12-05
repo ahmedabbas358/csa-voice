@@ -50,11 +50,56 @@ const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 function allowedBatchesList() {
-  const raw = CFG.allowed_batches == null ? 'ST19, ST20, ST21, ST22, ST23, ST24, ST25, ST26' : CFG.allowed_batches;
+  const raw = CFG.allowed_batches == null ? 'ST<=22' : CFG.allowed_batches;
   return String(raw)
     .split(/[,،;\s\n]+/)
-    .map(s => s.trim().toUpperCase().replace(/[^A-Z0-9_\-*]/g, ''))
+    .map(s => s.trim().toUpperCase().replace(/[^A-Z0-9_\-*<=]/g, ''))
     .filter(Boolean);
+}
+
+function expandDisplayBatches(batches) {
+  const out = [];
+  for (const b of (batches || [])) {
+    if (b === '*' || b === 'ALL') { out.push('ST22', 'ST21', 'ST20', 'ST19'); continue; }
+    const mr = b.match(/^([A-Z]{1,6})<=(\d{1,2})$/);
+    if (mr) {
+      const p = mr[1], mx = Number(mr[2]);
+      for (let i = 0; i < 4 && (mx - i) >= 1; i++) out.push(p + String(mx - i).padStart(2, '0'));
+      continue;
+    }
+    out.push(b);
+  }
+  return [...new Set(out)];
+}
+
+function formatAllowedBatchesHuman(batches) {
+  if (!batches || batches.length === 0) return 'جميع الأرقام الجامعية الصالحة';
+  return batches.map(b => {
+    if (b === '*' || b === 'ALL') return 'جميع دفعات الكلية (ST)';
+    const mr = b.match(/^([A-Z]{1,6})<=(\d{1,2})$/);
+    if (mr) {
+      const p = mr[1], n = Number(mr[2]);
+      return `${p}${mr[2]} وما دونها (${p}${mr[2]}, ${p}${String(n - 1).padStart(2, '0')}, ${p}${String(n - 2).padStart(2, '0')}…) — و${p}${n + 1} فأعلى مرفوضة`;
+    }
+    return b;
+  }).join(' · ');
+}
+
+function explainInvalidId(raw) {
+  const id = normId(raw);
+  const batches = allowedBatchesList();
+  for (const b of batches) {
+    const mr = b.match(/^([A-Z]{1,6})<=(\d{1,2})$/);
+    if (mr) {
+      const [, prefix, maxStr] = mr;
+      const m = id.match(new RegExp('^' + prefix + '(\\d{2})'));
+      if (m && Number(m[1]) > Number(maxStr)) {
+        return `✗ الدفعة ${prefix}${m[1]} غير مصرح لها (المقبول ${prefix}${maxStr} وما دونها رقمياً فقط، والأعلى مرفوض)`;
+      }
+      return `✗ يجب أن يبدأ الرقم بـ ${prefix} للدفعة ${prefix}${maxStr} وما دونها فقط`;
+    }
+  }
+  return `✗ يجب أن يبدأ الرقم بأحد الدفعات: ${formatAllowedBatchesHuman(batches)}`;
 }
 
 function isValidId(raw) {
@@ -63,17 +108,30 @@ function isValidId(raw) {
   if (!/^[A-Z0-9_\-\.]{5,28}$/i.test(id)) return false;
   const batches = allowedBatchesList();
   if (batches.length === 0) return true;
-  if (batches.includes('*') || batches.includes('ALL')) return /^ST\d{2}/.test(id) || /^[A-Z]{2,4}\d{2}/.test(id);
-  return batches.some(b => id.startsWith(b));
+  for (const b of batches) {
+    if (b === '*' || b === 'ALL') {
+      if (/^ST\d{2}/.test(id) || /^[A-Z]{2,4}\d{2}/.test(id)) return true;
+      continue;
+    }
+    const mr = b.match(/^([A-Z]{1,6})<=(\d{1,2})$/);
+    if (mr) {
+      const [, prefix, maxStr] = mr;
+      const m = id.match(new RegExp('^' + prefix + '(\\d{2})'));
+      if (m && Number(m[1]) >= 1 && Number(m[1]) <= Number(maxStr)) return true;
+      continue;
+    }
+    if (id.startsWith(b)) return true;
+  }
+  return false;
 }
 
 function detectBatch(raw) {
   const id = normId(raw);
-  const batches = allowedBatchesList().filter(b => b !== '*' && b !== 'ALL').slice().sort((a, b) => b.length - a.length);
+  const batches = allowedBatchesList().filter(b => b !== '*' && b !== 'ALL' && !b.includes('<=')).slice().sort((a, b) => b.length - a.length);
   for (const b of batches) {
     if (id.startsWith(b)) return b;
   }
-  const m = id.match(/^([A-Z]{2,4}\d{2})/);
+  const m = id.match(/^([A-Z]{1,6}\d{2})/);
   return m ? m[1] : id.slice(0, 4);
 }
 
@@ -315,11 +373,12 @@ function applyConfigObject(cfgData, { skipResultsReload = false } = {}) {
   }
 
   const batches = allowedBatchesList();
-  const sampleBatch = batches[0] || 'ST21';
+  const displayBatches = expandDisplayBatches(batches);
+  const sampleBatch = displayBatches[0] || 'ST22';
   if ($('#voteId')) $('#voteId').placeholder = `${sampleBatch}XXXXX`;
   if ($('#nomId')) $('#nomId').placeholder = `${sampleBatch}XXXXX`;
   if ($('#allowedBatchesHint')) {
-    $('#allowedBatchesHint').textContent = batches.join(' · ') || 'جميع الأرقام الجامعية الصالحة';
+    $('#allowedBatchesHint').textContent = formatAllowedBatchesHuman(batches);
   }
   updateIdBadge('voteId', 'voteIdBadge');
   updateIdBadge('nomId', 'nomIdBadge');
@@ -502,14 +561,14 @@ let deepLinkHandled = false;
 function renderCandidateChips() {
   const box = $('#candChips');
   if (!box) return;
-  const cfgBatches = allowedBatchesList().filter(b => b !== '*' && b !== 'ALL');
+  const cfgBatches = expandDisplayBatches(allowedBatchesList());
   const candBatches = [...new Set(CANDIDATES.map(c => c.batch).filter(Boolean))];
-  const allBatches = [...new Set([...candBatches, ...cfgBatches])].sort();
+  const allBatches = [...new Set([...candBatches, ...cfgBatches])].sort((a, b) => b.localeCompare(a));
 
   let html = `<button class="chip-btn ${candBatch === 'all' ? 'on' : ''}" data-batch="all">الكل (${CANDIDATES.length})</button>`;
   allBatches.forEach(b => {
     const count = CANDIDATES.filter(c => c.batch === b).length;
-    if (count > 0 || cfgBatches.length <= 8) {
+    if (count > 0 || cfgBatches.includes(b)) {
       html += `<button class="chip-btn ${candBatch === b ? 'on' : ''}" data-batch="${esc(b)}">${esc(b)}${count > 0 ? ` (${count})` : ''}</button>`;
     }
   });
@@ -569,7 +628,7 @@ function filteredCandidates() {
   });
   if (candSort === 'oldest') return list.slice().reverse();
   if (candSort === 'name') return list.slice().sort((a, b) => (a.name || '').localeCompare(b.name || '', 'ar'));
-  if (candSort === 'batch') return list.slice().sort((a, b) => (a.batch || '').localeCompare(b.batch || '') || (a.name || '').localeCompare(b.name || '', 'ar'));
+  if (candSort === 'batch') return list.slice().sort((a, b) => (b.batch || '').localeCompare(a.batch || '') || (a.name || '').localeCompare(b.name || '', 'ar'));
   return list;
 }
 
@@ -639,7 +698,7 @@ function renderCandidateGrid() {
       if (!groups.has(b)) groups.set(b, []);
       groups.get(b).push(c);
     }
-    const sortedKeys = [...groups.keys()].sort();
+    const sortedKeys = [...groups.keys()].sort((a, b) => b.localeCompare(a));
     grid.innerHTML = sortedKeys.map(b => {
       const items = groups.get(b);
       const totalInBatch = list.filter(x => (x.batch || 'أخرى') === b).length;
@@ -920,8 +979,9 @@ $('#wizNext1')?.addEventListener('click', async () => {
   try {
     const elig = await api('/api/check-eligibility?id=' + encodeURIComponent(uid));
     if (!elig.valid) {
-      if (pill) { pill.className = 'elig-pill warn'; pill.textContent = '✗ الرقم الجامعي خارج الدفعات المصرح لها حالياً'; }
-      toast('الرقم الجامعي غير مصرح له بالاقتراع', 'err');
+      const msg = elig.rejectionReason || explainInvalidId(uid);
+      if (pill) { pill.className = 'elig-pill warn'; pill.textContent = msg; }
+      toast(msg, 'err');
       return;
     }
     if (elig.alreadyVoted) {
@@ -954,7 +1014,8 @@ function updateIdBadge(inputId, badgeId) {
   if (input.value !== v) input.value = v;
   const eligEl = inputId === 'voteId' ? $('#voteEligPill') : (inputId === 'nomId' ? $('#nomEligPill') : null);
   if (!v) {
-    badge.textContent = `صيغة معتمدة: ${allowedBatchesList().join(' / ')}`;
+    const sample = expandDisplayBatches(allowedBatchesList());
+    badge.textContent = `مقبول: ${sample.slice(0, 3).join(' / ')} وما دونها`;
     badge.className = 'id-badge';
     if (eligEl) eligEl.className = 'elig-pill';
   } else if (isValidId(v)) {
@@ -962,7 +1023,7 @@ function updateIdBadge(inputId, badgeId) {
     badge.textContent = `✓ رقم جامعي صالح (${b})`;
     badge.className = 'id-badge ok';
   } else {
-    badge.textContent = `✗ يجب أن يبدأ الرقم بأحد الدفعات: ${allowedBatchesList().join(', ')}`;
+    badge.textContent = explainInvalidId(v);
     badge.className = 'id-badge bad';
     if (eligEl) eligEl.className = 'elig-pill';
   }
@@ -983,7 +1044,7 @@ function scheduleEligCheck(inputId, pillId, mode) {
       if (normId($('#' + inputId)?.value || '') !== v) return;
       if (!r.valid) {
         pill.className = 'elig-pill warn';
-        pill.textContent = '✗ الرقم الجامعي خارج الدفعات المصرحة';
+        pill.textContent = r.rejectionReason || explainInvalidId(v);
       } else if (mode === 'vote') {
         if (r.alreadyVoted) {
           pill.className = 'elig-pill warn';
@@ -1025,7 +1086,7 @@ let pickSearchQuery = '';
 function renderPickBatchChips() {
   const wrap = $('#pickBatchChips');
   if (!wrap) return;
-  const batches = [...new Set(CANDIDATES.map(c => c.batch).filter(Boolean))].sort();
+  const batches = [...new Set(CANDIDATES.map(c => c.batch).filter(Boolean))].sort((a, b) => b.localeCompare(a));
   if (batches.length <= 1) {
     wrap.innerHTML = '';
     return;
@@ -1091,7 +1152,7 @@ function renderPicks() {
     if (!groups.has(b)) groups.set(b, []);
     groups.get(b).push(c);
   }
-  const sortedBatches = [...groups.keys()].sort();
+  const sortedBatches = [...groups.keys()].sort((a, b) => b.localeCompare(a));
   if (sortedBatches.length > 1) {
     box.innerHTML = sortedBatches.map(b => {
       const items = groups.get(b);
@@ -1431,7 +1492,7 @@ $('#nominateForm')?.addEventListener('submit', async e => {
 
   let bad = null;
   if (body.name.trim().length < 3) bad = [f.name, 'اكتب اسمك الكامل'];
-  else if (!isValidId(body.university_id)) bad = [f.university_id, 'الرقم الجامعي غير صالح أو خارج الدفعات المعتمدة للترشيح'];
+  else if (!isValidId(body.university_id)) bad = [f.university_id, explainInvalidId(body.university_id)];
   else if (!validPhone(body.whatsapp)) bad = [f.whatsapp, 'رقم الواتساب غير صحيح'];
   else if (body.qualifications.trim().length < 10) bad = [f.qualifications, 'اذكر مؤهلاتك العلمية والتقنية بتفصيل (10 أحرف على الأقل)'];
   else if (body.experience.trim().length < 10) bad = [f.experience, 'اذكر خبراتك وأنشطتك بتفصيل (10 أحرف على الأقل)'];
@@ -1503,7 +1564,7 @@ function renderResultsData(results) {
     return;
   }
 
-  const candBatches = [...new Set(results.candidates.map(c => c.batch).filter(Boolean))].sort();
+  const candBatches = [...new Set(results.candidates.map(c => c.batch).filter(Boolean))].sort((a, b) => b.localeCompare(a));
   if (resBatchFilter !== 'all' && !candBatches.includes(resBatchFilter)) resBatchFilter = 'all';
   const shown = resBatchFilter === 'all'
     ? results.candidates
