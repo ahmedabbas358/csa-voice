@@ -151,6 +151,7 @@ function bindOathBox(checkId, boxId, badgeId) {
     if (badge) badge.textContent = sworn ? '✓ أديتُ القسم بالله العظيم' : 'لم يؤدَّ بعد';
   };
   check.addEventListener('change', updateOathUI);
+  check.form?.addEventListener('reset', () => setTimeout(updateOathUI, 0));
   updateOathUI();
 }
 bindOathBox('nomOathCheck', 'nomOathBox', 'nomOathBadge');
@@ -492,7 +493,12 @@ function syncVoteGateState() {
   if (localVoted && localVoted.receipt) {
     if (voteNotice) voteNotice.style.display = 'none';
     if (voteWizard) voteWizard.style.display = 'none';
-    if (voteSucc) voteSucc.style.display = 'block';
+    if (voteSucc) {
+      voteSucc.style.display = 'block';
+      if (!voteSucc.innerHTML.trim()) renderVotedState(localVoted);
+    }
+    const switchBtn = $('#switchVoterBtn');
+    if (switchBtn) switchBtn.style.display = CFG.voting_open === false ? 'none' : '';
     return;
   }
   if (voteSucc) { voteSucc.style.display = 'none'; voteSucc.innerHTML = ''; }
@@ -819,7 +825,9 @@ $('#compareModal')?.addEventListener('click', e => {
 
 function selectAndJumpToVote(candId) {
   selectPick(candId);
-  if (!step1Valid()) {
+  if (CFG.voting_open === false && !getLocalVoted()) {
+    toast('تم تحديد المرشح؛ علماً بأن صندوق الاقتراع مغلق حالياً', 'ok');
+  } else if (!step1Valid()) {
     goVoteStep(1);
     toast('تم اختيار المرشح، أدخل بياناتك الجامعية أولاً لإكمال التصويت', 'ok');
   } else {
@@ -991,8 +999,9 @@ $('#wizNext1')?.addEventListener('click', async () => {
     }
     if (pill) { pill.className = 'elig-pill ok'; pill.textContent = `✓ طالب مؤهل للانتخاب (${elig.batch})`; }
     goVoteStep(2);
-  } catch {
-    goVoteStep(2);
+  } catch (err) {
+    if (!err || !err.status) goVoteStep(2);
+    else toast(err.message, 'err');
   } finally {
     btn.disabled = false;
     btn.textContent = orig;
@@ -1176,7 +1185,14 @@ function renderPicks() {
 }
 
 function selectPick(id) {
-  const input = $(`#pickList input[value="${id}"]`);
+  let input = $(`#pickList input[value="${id}"]`);
+  if (!input && (pickBatchFilter !== 'all' || pickSearchQuery)) {
+    pickBatchFilter = 'all';
+    pickSearchQuery = '';
+    if ($('#pickSearch')) $('#pickSearch').value = '';
+    renderPicks();
+    input = $(`#pickList input[value="${id}"]`);
+  }
   if (input) { input.checked = true; input.dispatchEvent(new Event('change')); }
 }
 
@@ -1331,7 +1347,7 @@ function renderVotedState(voterData) {
       <div class="confirm-actions-row">
         <button type="button" class="btn btn-primary btn-sm" id="printVoteCertBtn">🖨️ طباعة الشهادة الرسمية (A4)</button>
         <a href="#verify" class="btn btn-ghost btn-sm">تدقيق الإيصال</a>
-        <button type="button" class="btn btn-ghost btn-sm" id="switchVoterBtn">تصويت لطالب آخر بهذا الجهاز</button>
+        <button type="button" class="btn btn-ghost btn-sm" id="switchVoterBtn" style="${CFG.voting_open === false ? 'display:none' : ''}">تصويت لطالب آخر بهذا الجهاز</button>
       </div>
     </div>`;
 
@@ -1342,8 +1358,17 @@ function renderVotedState(voterData) {
   $('#switchVoterBtn')?.addEventListener('click', () => {
     localStorage.removeItem('csa_voted_user');
     voteConfirmed = false;
+    pickBatchFilter = 'all';
+    pickSearchQuery = '';
+    if ($('#pickSearch')) $('#pickSearch').value = '';
     $('#voteForm')?.reset();
+    $$('#pickList input[type="radio"]').forEach(r => { r.checked = false; });
     if ($('#voteEligPill')) $('#voteEligPill').className = 'elig-pill';
+    if ($('#voteReasonCount')) $('#voteReasonCount').textContent = '0 / 1500';
+    if ($('#voteBtn')) {
+      $('#voteBtn').textContent = 'تأكيد وتسجيل الصوت نهائياً';
+      $('#voteBtn').disabled = true;
+    }
     updateIdBadge('voteId', 'voteIdBadge');
     renderPicks();
     goVoteStep(1);
@@ -1371,7 +1396,7 @@ $('#voteForm')?.addEventListener('submit', async e => {
   }
   if (!isValidId(uid)) {
     goVoteStep(1); f.university_id.classList.add('err'); f.university_id.focus();
-    toast('الرقم الجامعي غير صالح أو خارج الدفعات المصرح لها', 'err'); return;
+    toast(explainInvalidId(uid), 'err'); return;
   }
   if (!cand) { goVoteStep(2); toast('اختر المرشح الذي تريد التصويت له', 'err'); return; }
   if (reqReason && reason.length < 5) {
@@ -1411,6 +1436,9 @@ $('#voteForm')?.addEventListener('submit', async e => {
       date: r.created_at || new Date().toISOString()
     };
     localStorage.setItem('csa_voted_user', JSON.stringify(voterData));
+    voteConfirmed = false;
+    btn.disabled = false;
+    btn.textContent = 'تأكيد وتسجيل الصوت نهائياً';
     renderVotedState(voterData);
     document.getElementById('vote')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     toast('شكراً لك! تم تسجيل صوتك بأمانة وشفافية', 'ok');
@@ -1458,6 +1486,7 @@ function bindNomHelpers() {
       });
       if (hasData && $('#nomDraftBadge')) $('#nomDraftBadge').style.display = 'inline';
       updateIdBadge('nomId', 'nomIdBadge');
+      if (d.university_id) scheduleEligCheck('nomId', 'nomEligPill', 'nom');
     }
   } catch {}
   refreshCounts();

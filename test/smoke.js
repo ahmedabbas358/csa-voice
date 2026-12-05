@@ -124,7 +124,7 @@ async function runAllTests() {
     subject: 'استفسار عن الاقتراع',
     body: 'رسالة فحص آلي للتأكد من وصول البلاغات للوحة الرئاسة'
   });
-  assert(msgRes.status === 210, 'تم إرسال الرسالة بنجاح واستلام رمز المرجع 210');
+  assert(msgRes.status === 201 || msgRes.status === 210, 'تم إرسال الرسالة بنجاح واستلام رمز المرجع 201');
   const msgRef = msgRes.json && msgRes.json.ref;
   assert(msgRef, `رقم مرجع الرسالة: ${msgRef}`);
 
@@ -178,6 +178,9 @@ async function runAllTests() {
     createdCandIds.push(addCand.json.id);
   }
   const testCandId = createdCandIds[0];
+
+  const badEdit = await req('PATCH', `/api/admin/candidates/${testCandId}`, { whatsapp: '12' }, adminHeaders);
+  assert(badEdit.status === 400, 'رفض تعديل بيانات المرشح برقم واتساب غير صالح 400');
 
   const pubCands = await req('GET', '/api/candidates');
   const st22Group = (pubCands.json.byBatch || []).find(g => g.batch === 'ST22');

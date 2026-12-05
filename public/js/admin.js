@@ -529,6 +529,9 @@ $('#editCancel')?.addEventListener('click', closeEdit);
 $('#editModal')?.addEventListener('click', e => { if (e.target.id === 'editModal') closeEdit(); });
 $('#editSave')?.addEventListener('click', async () => {
   if (!editId) return;
+  const btn = $('#editSave');
+  const orig = btn.textContent;
+  btn.disabled = true; btn.textContent = 'جارِ الحفظ…';
   try {
     await api(`/api/admin/candidates/${editId}`, { method: 'PATCH', body: {
       name: $('#e-name').value, whatsapp: $('#e-wa').value, department: $('#e-dep').value,
@@ -540,6 +543,7 @@ $('#editSave')?.addEventListener('click', async () => {
     toast('تم حفظ التعديلات', 'ok');
     closeEdit(); loadCandidates(); loadAll();
   } catch (e) { toast(e.message, 'err'); }
+  finally { btn.disabled = false; btn.textContent = orig; }
 });
 
 /* --- مودال إضافة مرشح رسمي جديد --- */
@@ -609,11 +613,14 @@ $('#adminVoteCandFilter')?.addEventListener('change', e => {
   renderVotesTable();
 });
 
-$('#voteDupFilterBtn')?.addEventListener('click', e => {
+$('#voteDupFilterBtn')?.addEventListener('click', () => {
+  const btn = $('#voteDupFilterBtn');
   voteOnlyDupIp = !voteOnlyDupIp;
-  e.target.style.background = voteOnlyDupIp ? 'var(--danger-surface)' : '';
-  e.target.style.color = voteOnlyDupIp ? 'var(--danger)' : '';
-  e.target.style.borderColor = voteOnlyDupIp ? 'var(--danger)' : '';
+  if (btn) {
+    btn.style.background = voteOnlyDupIp ? 'var(--danger-surface)' : '';
+    btn.style.color = voteOnlyDupIp ? 'var(--danger)' : '';
+    btn.style.borderColor = voteOnlyDupIp ? 'var(--danger)' : '';
+  }
   voteRowLimit = 100;
   renderVotesTable();
 });
@@ -990,7 +997,7 @@ async function loadSecurity() {
         <td><span class="mini">${fmtDate(x.expires_at)}</span></td>
         <td><span class="mono">${esc(x.ip || '—')}</span></td>
       </tr>`;
-    }).join('') : `<tr><td colspan="4" style="color:var(--text-muted)">لا جلسات نشطة مسجلة بالقرص (جلسات Serverless)</td></tr>`;
+    }).join('') : `<tr><td colspan="4" style="color:var(--text-muted)">الجلسات تُدار والتحقق يتم تلقائياً عبر التوقيع الرقمي المشفّر (HMAC-SHA256)</td></tr>`;
 
     $('#failedList').innerHTML = s.failedLogins.length ? s.failedLogins.map(f => `
       <div class="audit-i">
@@ -1518,6 +1525,15 @@ $('#saveContact')?.addEventListener('click', () =>
    طباعة محضر الانتخابات الرسمي المعتمد (A4)
    ============================================================ */
 function printOfficialReport() {
+  const w = window.open('', '_blank');
+  if (!w) {
+    toast('يرجى السماح بالنوافذ المنبثقة في المتصفح لفتح محضر الطباعة الرسمي', 'err');
+    return;
+  }
+  w.document.open();
+  w.document.write('<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>جارِ إعداد المحضر...</title></head><body style="font-family:Cairo,Tahoma,sans-serif;padding:40px;text-align:center;color:#0E7A5B"><h3>⏳ جارِ تجميع البيانات وإعداد المحضر الرسمي للطباعة...</h3></body></html>');
+  w.document.close();
+
   Promise.all([
     api('/api/admin/results'),
     api('/api/admin/stats'),
@@ -1528,8 +1544,10 @@ function printOfficialReport() {
     const univName = s.university_name || 'جامعة إفريقيا العالمية';
     const facName = s.college_name || 'كلية دراسات الحاسوب';
     const assName = s.association_name || 'جمعية الحاسوب';
+    const rawBatches = s.allowed_batches || 'ST<=22';
+    const batchesLabel = rawBatches === 'ST<=22' ? 'ST22 وما دونها (ST<=22)' : rawBatches;
     const protocolRef = 'CSA-PROT-' + new Date().getFullYear() + '-' + Math.random().toString(36).slice(2, 8).toUpperCase();
-    const w = window.open('', '_blank');
+    w.document.open();
     w.document.write(`
       <!DOCTYPE html>
       <html lang="ar" dir="rtl">
@@ -1592,7 +1610,7 @@ function printOfficialReport() {
             <div class="meta-item"><span>إجمالي أصوات المقترعين</span><b>${res.total} صوت أمانة</b></div>
             <div class="meta-item"><span>عناوين IP الفريدة</span><b>${res.integrity.registeredIps} شبكة مؤكدة</b></div>
             <div class="meta-item"><span>سلامة التشفير والتوقيع</span><b style="color:#0E7A5B">HMAC-SHA256 ✓</b></div>
-            <div class="meta-item"><span>الدفعات المصرحة</span><b>${esc(s.allowed_batches || 'ST20, ST21, ST22, ST23')}</b></div>
+            <div class="meta-item"><span>الدفعات المصرحة</span><b>${esc(batchesLabel)}</b></div>
           </div>
           <div class="sec-title">أولاً: النتائج الرسمية المعتمدة للمرشحين الرئاسيين</div>
           <table>
@@ -1633,7 +1651,11 @@ function printOfficialReport() {
       </html>
     `);
     w.document.close();
-  }).catch(err => toast('تعذر توليد المحضر الرسمي: ' + err.message, 'err'));
+    try { w.focus(); } catch {}
+  }).catch(err => {
+    try { w.close(); } catch {}
+    toast('تعذر توليد المحضر الرسمي: ' + err.message, 'err');
+  });
 }
 
 $('#printReportBtn')?.addEventListener('click', printOfficialReport);

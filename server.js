@@ -395,7 +395,7 @@ const routes = {
       return sendJSON(res, 400, { error: 'اكتب اسمك ونص الرسالة' });
     const ref = await D.addMessage({ name, whatsapp: b.whatsapp, subject: b.subject, body }, req);
     await D.audit(name, 'message', `رسالة ${ref}: ${body.slice(0, 120)}`, req);
-    sendJSON(res, 210, { ok: true, ref, message: 'تم إرسال رسالتك، احتفظ برقم المرجع لمتابعة الرد' });
+    sendJSON(res, 201, { ok: true, ref, message: 'تم إرسال رسالتك، احتفظ برقم المرجع لمتابعة الرد' });
   },
 
   /* ---------- دخول/خروج المدير ---------- */
@@ -492,6 +492,10 @@ const adminRoutes = {
     try { b = await readBody(req, 48 * 1024); } catch {
       return sendJSON(res, 400, { error: 'طلب غير صالح' });
     }
+    if (b.name !== undefined && D.cleanText(b.name, 80).length < 3)
+      return sendJSON(res, 400, { error: 'اسم المرشح يجب أن لا يقل عن 3 أحرف' });
+    if (b.whatsapp !== undefined && !D.validPhone(D.normalizePhone(b.whatsapp)))
+      return sendJSON(res, 400, { error: 'رقم الواتساب غير صالح' });
     if (b.status && !['pending', 'approved', 'rejected'].includes(b.status))
       return sendJSON(res, 400, { error: 'حالة غير صالحة' });
     if (b.status === 'rejected' && c.status !== 'rejected') {

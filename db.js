@@ -863,7 +863,7 @@ function createBlobDriver() {
     },
 
     async verifyReceiptSignature(vote) {
-      if (!vote || !vote.sig) return true;
+      if (!vote || !vote.sig) return false;
       const s = await ensureSeededSettings();
       const expected = signReceiptWithSecret(s.secret, vote.receipt, vote.university_id, vote.candidate_id, vote.created_at);
       return vote.sig === expected;
@@ -1342,7 +1342,7 @@ function createSqliteDriver() {
       `).get(String(receipt || '').trim().toUpperCase()) || null;
     },
     async verifyReceiptSignature(vote) {
-      if (!vote || !vote.sig) return true;
+      if (!vote || !vote.sig) return false;
       const expected = signReceiptWithSecret(getS('secret'), vote.receipt, vote.university_id, vote.candidate_id, vote.created_at);
       return vote.sig === expected;
     },

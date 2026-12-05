@@ -1716,6 +1716,19 @@ section.alt {
 }
 .countdown.danger { color: var(--danger); background: var(--danger-surface); border-color: var(--danger); }
 
+@media (max-width: 480px) {
+  .wiz-steps { gap: 4px; }
+  .wiz-step { font-size: 11px; gap: 5px; }
+  .wiz-step b { width: 22px; height: 22px; font-size: 10px; flex-shrink: 0; }
+  .wiz-line { margin: 0 4px; }
+  .podium { gap: 7px; }
+  .pod { padding: 14px 6px; }
+  .pod b { font-size: 12px; word-break: break-word; }
+  .pick { flex-wrap: wrap; padding: 12px; gap: 8px; }
+  .pick-main { min-width: 150px; }
+  .cand-grid { grid-template-columns: 1fr; }
+}
+
 /* -------------------- 20. PRINTABLE OFFICIAL BALLOT CERTIFICATE -------------------- */
 .printable-ballot-cert, #printableBallotCert { display: none; }
 
