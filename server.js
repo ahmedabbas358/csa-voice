@@ -588,8 +588,7 @@ const adminRoutes = {
       'voting_deadline', 'election_dates', 'footer_note',
       'college_name', 'university_name', 'association_name',
       'banner_enabled', 'banner_text', 'banner_level',
-      'allowed_batches', 'require_reason', 'require_oath',
-      'support_whatsapp', 'support_email'
+      'allowed_batches', 'require_reason', 'require_oath'
     ];
     const boolKeys = new Set([
       'voting_open', 'nominations_open', 'results_public', 'auto_approve',
@@ -613,14 +612,6 @@ const adminRoutes = {
         nextVal = ['info', 'warning', 'danger'].includes(b[k]) ? b[k] : 'info';
       } else if (k === 'allowed_batches') {
         nextVal = D.formatBatchesString(b[k]);
-      } else if (k === 'support_email') {
-        nextVal = D.cleanText(b[k], 80);
-        if (nextVal && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(nextVal))
-          return sendJSON(res, 400, { error: 'صيغة البريد الإلكتروني غير صالحة' });
-      } else if (k === 'support_whatsapp') {
-        nextVal = D.normalizePhone(b[k]);
-        if (nextVal && !D.validPhone(nextVal))
-          return sendJSON(res, 400, { error: 'رقم واتساب اللجنة غير صالح (9 إلى 15 رقماً)' });
       } else {
         nextVal = D.cleanText(b[k], 1500);
       }

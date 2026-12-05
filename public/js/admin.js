@@ -1194,8 +1194,6 @@ function applySettings(s) {
   if ($('#set-allowed_batches')) $('#set-allowed_batches').value = s.allowed_batches || '';
   if ($('#sw-require-reason')) $('#sw-require-reason').checked = s.require_reason !== '0';
   if ($('#sw-require-oath')) $('#sw-require-oath').checked = s.require_oath !== '0';
-  if ($('#set-support_whatsapp')) $('#set-support_whatsapp').value = s.support_whatsapp || '';
-  if ($('#set-support_email')) $('#set-support_email').value = s.support_email || '';
   const dl = s.voting_deadline || '';
   if ($('#set-deadline')) $('#set-deadline').value = dl ? toLocalInput(dl) : '';
   renderDeadlineState(dl, s.voting_open);
@@ -1238,9 +1236,7 @@ function collectSettingsFormData(keysSubset = null) {
     footer_note: $('#set-footer_note') ? $('#set-footer_note').value : '',
     allowed_batches: $('#set-allowed_batches') ? $('#set-allowed_batches').value : '',
     require_reason: $('#sw-require-reason') && $('#sw-require-reason').checked ? '1' : '0',
-    require_oath: $('#sw-require-oath') && $('#sw-require-oath').checked ? '1' : '0',
-    support_whatsapp: $('#set-support_whatsapp') ? $('#set-support_whatsapp').value : '',
-    support_email: $('#set-support_email') ? $('#set-support_email').value : ''
+    require_oath: $('#sw-require-oath') && $('#sw-require-oath').checked ? '1' : '0'
   };
   if (!keysSubset) return all;
   const sub = {};
@@ -1516,9 +1512,6 @@ $('#saveTexts')?.addEventListener('click', () =>
 );
 $('#saveRules')?.addEventListener('click', () =>
   saveSettingsKeys(['allowed_batches', 'require_reason', 'require_oath'], $('#saveRules'), 'تم حفظ ضوابط ومعايير الاقتراع!')
-);
-$('#saveContact')?.addEventListener('click', () =>
-  saveSettingsKeys(['support_whatsapp', 'support_email'], $('#saveContact'), 'تم حفظ قنوات التواصل الرسمية!')
 );
 
 /* ============================================================

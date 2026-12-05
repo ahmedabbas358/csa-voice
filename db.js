@@ -36,9 +36,7 @@ const DEFAULT_SETTINGS = {
   banner_level: 'info',
   allowed_batches: 'ST<=22',
   require_reason: '1',
-  require_oath: '1',
-  support_whatsapp: '+249912345678',
-  support_email: 'csa@iua.edu.sd'
+  require_oath: '1'
 };
 
 /* ------------------------- أدوات عامة ومشتركة ------------------------- */
@@ -288,9 +286,7 @@ function buildPublicConfigPayload(s) {
     banner_level: s.banner_level || 'info',
     allowed_batches: s.allowed_batches ?? 'ST<=22',
     require_reason: s.require_reason !== '0',
-    require_oath: s.require_oath !== '0',
-    support_whatsapp: s.support_whatsapp || '',
-    support_email: s.support_email || ''
+    require_oath: s.require_oath !== '0'
   };
 }
 

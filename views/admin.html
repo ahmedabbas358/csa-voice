@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/css/style.css?v=86">
+<link rel="stylesheet" href="/css/style.css?v=87">
 <style>
 /* ============================================================
    غرفة التحكم الرئاسية v3.0 — نظام التصميم التنفيذي المزدوج
@@ -773,7 +773,6 @@ tr:hover td { background: var(--bg-card-hover); }
         <button class="settings-tab-btn" data-setpane="pane-banner">📢 الشريط والتنبيه العاجل</button>
         <button class="settings-tab-btn" data-setpane="pane-brand">🏛️ الهوية والميثاق الرئاسي</button>
         <button class="settings-tab-btn" data-setpane="pane-rules">⚖️ معايير ودفعات الاقتراع</button>
-        <button class="settings-tab-btn" data-setpane="pane-contact">📞 قنوات الدعم والتواصل</button>
         <button class="settings-tab-btn" data-setpane="pane-security">🔐 الأمان وكلمة المرور</button>
       </div>
 
@@ -947,24 +946,7 @@ tr:hover td { background: var(--bg-card-hover); }
         </div>
       </div>
 
-      <!-- 5. قنوات الدعم -->
-      <div class="settings-pane" id="pane-contact">
-        <div class="panel">
-          <h3>قنوات الدعم والتواصل الرئاسي</h3>
-          <p style="color:var(--text-secondary);font-size:.86rem;margin-bottom:12px">
-            بيانات التواصل الرسمية المعتمدة لحل استفسارات الطلاب وتلقي البلاغات (اترك أي حقل فارغاً لإخفائه من الواجهة).
-          </p>
-          <div class="admin-grid-2">
-            <div class="field"><label>رقم هاتف الواتساب الرسمي</label>
-              <input class="input" id="set-support_whatsapp" placeholder="+249912345678" style="direction:ltr;text-align:right" maxlength="30"></div>
-            <div class="field"><label>البريد الإلكتروني للجنة</label>
-              <input class="input" id="set-support_email" placeholder="csa@iua.edu.sd" style="direction:ltr;text-align:right" maxlength="80"></div>
-          </div>
-          <button type="button" class="btn btn-primary" id="saveContact" style="margin-top:14px">حفظ بيانات التواصل</button>
-        </div>
-      </div>
-
-      <!-- 6. الأمان وكلمة المرور -->
+      <!-- 5. الأمان وكلمة المرور -->
       <div class="settings-pane" id="pane-security">
         <div class="panel">
           <h3>أمان غرفة الرئاسة – تغيير كلمة المرور</h3>
@@ -1097,6 +1079,6 @@ tr:hover td { background: var(--bg-card-hover); }
 
 <div id="toast-wrap"></div>
 
-<script src="/js/admin.js?v=86"></script>
+<script src="/js/admin.js?v=87"></script>
 </body>
 </html>

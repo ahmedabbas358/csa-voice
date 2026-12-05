@@ -420,34 +420,6 @@ function applyConfigObject(cfgData, { skipResultsReload = false } = {}) {
     }
   }
 
-  // قنوات الدعم مع إخفاء أي قناة يتركها المشرف فارغة
-  const waLink = $('#supportWaLink');
-  const mailLink = $('#supportMailLink');
-  const hasWa = !!(CFG.support_whatsapp && String(CFG.support_whatsapp).trim());
-  const hasMail = !!(CFG.support_email && String(CFG.support_email).trim());
-  if (waLink) {
-    if (hasWa) {
-      const cleanWa = String(CFG.support_whatsapp).replace(/[^\d+]/g, '');
-      waLink.style.display = '';
-      waLink.href = `https://wa.me/${cleanWa.replace('+', '')}?text=${encodeURIComponent(`السلام عليكم، استفسار بخصوص انتخابات ${assocName}`)}`;
-      if ($('#supportWaText')) $('#supportWaText').textContent = CFG.support_whatsapp;
-    } else {
-      waLink.style.display = 'none';
-    }
-  }
-  if (mailLink) {
-    if (hasMail) {
-      mailLink.style.display = '';
-      mailLink.href = `mailto:${CFG.support_email}`;
-      if ($('#supportMailText')) $('#supportMailText').textContent = CFG.support_email;
-    } else {
-      mailLink.style.display = 'none';
-    }
-  }
-  if ($('#contactSupportRow')) {
-    $('#contactSupportRow').style.display = (hasWa || hasMail) ? '' : 'none';
-  }
-
   updateDynamicVoteRulesUI();
   renderCandidateChips();
 
