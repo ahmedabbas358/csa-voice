@@ -1,6 +1,6 @@
 # ============================================================
-# Dockerfile — منصة انتخابات جمعية الحاسوب IUA (Production v2)
-# خفيف جداً، سريع، بدون أي اعتماديات خارجية أو حزم npm
+# Dockerfile — منصة انتخابات جمعية الحاسوب IUA (Production v3.1)
+# خفيف وسريع: SQLite محلياً + دعم @vercel/blob عند التفعيل
 # ============================================================
 FROM node:22-alpine
 
@@ -11,8 +11,11 @@ ENV NODE_ENV=production \
 
 WORKDIR /app
 
+# نسخ ملفات الحزم والتثبيت الإنتاجي
+COPY package*.json ./
+RUN npm ci --omit=dev || npm install --omit=dev
+
 # نسخ ملفات المشروع
-COPY package.json ./
 COPY server.js db.js ./
 COPY public ./public
 COPY views ./views

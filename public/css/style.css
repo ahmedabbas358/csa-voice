@@ -1333,7 +1333,25 @@ section.alt {
 .pane-title p { font-size: 12.5px; color: var(--text-secondary); }
 .wiz-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 20px; flex-wrap: wrap; }
 
-.pick-list { display: flex; flex-direction: column; gap: 10px; max-height: 400px; overflow-y: auto; padding-left: 2px; }
+.pick-list { display: flex; flex-direction: column; gap: 10px; max-height: 460px; overflow-y: auto; padding-left: 2px; }
+.pick-batch-chips { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+.pick-group-label {
+  font-size: 11.5px; font-weight: 800; color: var(--brand);
+  background: var(--brand-surface); border: 1px solid var(--brand-border);
+  border-radius: 10px; padding: 6px 12px; margin-top: 4px;
+  display: flex; align-items: center; justify-content: space-between;
+}
+.cand-batch-heading {
+  grid-column: 1 / -1;
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  padding: 10px 16px; border-radius: 14px;
+  background: var(--bg-elevated); border: 1px solid var(--border);
+  margin-top: 8px;
+}
+.cand-batch-heading h4 { font-size: 14.5px; font-weight: 800; color: var(--text); margin: 0; display: flex; align-items: center; gap: 8px; }
+.cand-batch-heading span { font-size: 12px; font-weight: 700; color: var(--brand); background: var(--brand-surface); border: 1px solid var(--brand-border); padding: 3px 10px; border-radius: 9999px; }
+.cand-pagination { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 22px; flex-wrap: wrap; }
+.res-filter-bar { display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; margin-bottom: 18px; }
 .pick {
   position: relative; display: flex; align-items: center; gap: 12px;
   padding: 13px 16px; background: var(--bg-elevated); border: 1.5px solid var(--border);

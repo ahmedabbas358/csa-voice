@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/css/style.css?v=81">
+<link rel="stylesheet" href="/css/style.css?v=83">
 <style>
 /* ============================================================
    غرفة التحكم الرئاسية v3.0 — نظام التصميم التنفيذي المزدوج
@@ -166,6 +166,7 @@ body {
 .cmd-pill:hover { border-color: var(--brand-border); }
 .cmd-pill.live { background: var(--brand-surface); border-color: var(--brand-border); color: var(--brand); }
 .cmd-pill.warn { background: var(--gold-surface); border-color: var(--gold-border); color: var(--gold); }
+.cmd-pill.danger { background: var(--danger-surface); border-color: rgba(239, 68, 68, 0.35); color: var(--danger); }
 
 /* بطاقات المؤشرات KPI */
 .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(155px, 1fr)); gap: 12px; margin-bottom: 18px; }
@@ -266,12 +267,12 @@ tr:hover td { background: var(--bg-card-hover); }
 .tgl input { opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; position: absolute; z-index: 2; }
 .tgl i { position: absolute; inset: 0; background: var(--border); border-radius: 99px; transition: .25s ease; pointer-events: none; }
 .tgl i::after {
-  content: ""; position: absolute; top: 3px; inset-inline-end: 3px;
+  content: ""; position: absolute; top: 3px; left: 3px;
   width: 20px; height: 20px; border-radius: 50%; background: #fff;
   transition: .25s cubic-bezier(0.16, 1, 0.3, 1); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
 }
 .tgl input:checked + i { background: var(--brand); }
-.tgl input:checked + i::after { transform: translateX(-22px); }
+.tgl input:checked + i::after { transform: translateX(22px); }
 
 /* سجل التدقيق */
 .audit-i {
@@ -321,6 +322,35 @@ tr:hover td { background: var(--bg-card-hover); }
 }
 .sync-badge.in-sync { background: var(--brand-surface); color: var(--brand); border: 1px solid var(--brand-border); }
 .sync-badge.dirty { background: var(--gold-surface); color: var(--gold); border: 1px solid var(--gold-border); animation: pulse 1.8s infinite; }
+.sync-badge.err { background: var(--danger-surface); color: var(--danger); border: 1px solid rgba(239, 68, 68, 0.35); }
+
+.stage-presets {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px;
+}
+.stage-preset-btn {
+  text-align: right; background: var(--bg-elevated); border: 1.5px solid var(--border);
+  border-radius: 14px; padding: 13px 15px; cursor: pointer; transition: all .18s ease;
+  color: var(--text);
+}
+.stage-preset-btn:hover { border-color: var(--brand); background: var(--brand-surface); }
+.stage-preset-btn b { display: block; font-size: .88rem; margin-bottom: 3px; }
+.stage-preset-btn span { display: block; font-size: .76rem; color: var(--text-secondary); line-height: 1.4; }
+
+.conflict-alert {
+  background: var(--danger-surface); border: 1.5px solid rgba(239, 68, 68, 0.35);
+  border-radius: 14px; padding: 12px 16px; margin-bottom: 14px;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+}
+.conflict-alert b { color: var(--danger); display: block; font-size: .88rem; }
+.conflict-alert span { color: var(--text-secondary); font-size: .78rem; }
+
+.batch-quick-wrap { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.batch-chip-toggle {
+  padding: 5px 11px; border-radius: 99px; font-size: .76rem; font-weight: 800;
+  background: var(--bg-elevated); border: 1px solid var(--border); color: var(--text-secondary);
+  cursor: pointer; transition: all .15s ease;
+}
+.batch-chip-toggle.on { background: var(--brand-surface); border-color: var(--brand); color: var(--brand); }
 
 .settings-subnav {
   display: flex; gap: 8px; overflow-x: auto; padding-bottom: 6px;
@@ -487,6 +517,7 @@ tr:hover td { background: var(--bg-card-hover); }
         <button type="button" class="cmd-pill" id="cmdVoting" data-go="settings">الاقتراع: —</button>
         <button type="button" class="cmd-pill" id="cmdNom" data-go="settings">الترشيح: —</button>
         <button type="button" class="cmd-pill" id="cmdRes" data-go="settings">النتائج: —</button>
+        <button type="button" class="cmd-pill" id="cmdAuto" data-go="settings">الاعتماد التلقائي: —</button>
         <button type="button" class="cmd-pill" id="cmdBanner" data-go="settings">الشريط العاجل: —</button>
       </div>
 
@@ -527,6 +558,7 @@ tr:hover td { background: var(--bg-card-hover); }
         <h3>قائمة المرشحين للرئاسة
           <span class="sp">
             <button type="button" class="btn btn-primary btn-sm" id="openAddCandModalBtn">+ إضافة مرشح رسمياً</button>
+            <button type="button" class="btn btn-ghost btn-sm hidden" id="approveAllPendingBtn">✓ اعتماد جميع المعلّقين</button>
             <div class="tabs" style="margin:0" id="candTabs">
               <button class="on" data-s="all">الكل</button>
               <button data-s="pending">بانتظار المراجعة</button>
@@ -540,7 +572,11 @@ tr:hover td { background: var(--bg-card-hover); }
             <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
             <input type="search" id="adminCandSearch" placeholder="ابحث باسم المرشح أو الرقم الجامعي أو التخصص…">
           </div>
+          <select class="select" id="adminCandBatchFilter" style="width:auto;min-width:160px">
+            <option value="all">جميع الدفعات</option>
+          </select>
         </div>
+        <div id="adminCandBatchSummary" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px"></div>
         <div class="tbl-scroll">
           <table>
             <thead><tr>
@@ -577,6 +613,12 @@ tr:hover td { background: var(--bg-card-hover); }
             <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
             <input type="search" id="adminVoteSearch" placeholder="ابحث باسم المصوّت أو الرقم الجامعي أو كود الإيصال أو IP…">
           </div>
+          <select class="select" id="adminVoteBatchFilter" style="width:auto;min-width:140px">
+            <option value="all">جميع الدفعات</option>
+          </select>
+          <select class="select" id="adminVoteCandFilter" style="width:auto;min-width:170px">
+            <option value="all">جميع المرشحين</option>
+          </select>
         </div>
         <div class="tbl-scroll">
           <table>
@@ -585,6 +627,7 @@ tr:hover td { background: var(--bg-card-hover); }
             <tbody id="voteRows"><tr><td colspan="10">جارِ التحميل…</td></tr></tbody>
           </table>
         </div>
+        <div id="voteTableFooter" style="display:flex;justify-content:center;align-items:center;gap:10px;margin-top:12px"></div>
       </div>
     </section>
 
@@ -722,6 +765,14 @@ tr:hover td { background: var(--bg-card-hover); }
 
       <!-- 1. التشغيل والمواعيد -->
       <div class="settings-pane active" id="pane-ops">
+        <div id="deadlineConflictAlert" class="conflict-alert hidden">
+          <div>
+            <b>⚠️ تنبيه تعارض: مفتاح الاقتراع مفعّل ولكن الموعد النهائي منتهٍ!</b>
+            <span>الجمهور يرى الصندوق «مغلقاً» لأن الموعد المحدد في الأسفل قد انتهى بالفعل.</span>
+          </div>
+          <button type="button" class="btn btn-primary btn-sm" id="fixDeadlineConflictBtn">مسح الموعد وفتح الصندوق فوراً</button>
+        </div>
+
         <div class="panel">
           <h3>المفاتيح التشغيلية الكبرى للمنصة</h3>
           <div class="set-grid">
@@ -729,7 +780,7 @@ tr:hover td { background: var(--bg-card-hover); }
               <label class="tgl"><input type="checkbox" id="sw-voting"><i></i></label></div>
             <div class="switch"><div><b>فتح باب الترشيح الرئاسي</b><span>السماح بتقديم طلبات ترشح جديدة</span></div>
               <label class="tgl"><input type="checkbox" id="sw-nom"><i></i></label></div>
-            <div class="switch"><div><b>إعلان النتائج للجمهور</b><span>إظهار الفرز والنسب في واجهة الموقع العام</span></div>
+            <div class="switch featured"><div><b>إعلان النتائج للجمهور</b><span>إظهار الفرز والنسب ومنصة التتويج في الموقع العام فوراً</span></div>
               <label class="tgl"><input type="checkbox" id="sw-res"><i></i></label></div>
             <div class="switch"><div><b>اعتماد الترشيح تلقائياً</b><span>اعتماد المرشح فور تسجيله دون الحاجة لمراجعة</span></div>
               <label class="tgl"><input type="checkbox" id="sw-auto"><i></i></label></div>
@@ -737,16 +788,37 @@ tr:hover td { background: var(--bg-card-hover); }
         </div>
 
         <div class="panel">
+          <h3>🎯 سيناريوهات المراحل الانتخابية السريعة</h3>
+          <p style="color:var(--text-secondary);font-size:.84rem;margin-bottom:12px">
+            ضبط المفاتيح التشغيلية بضغطة واحدة حسب المرحلة الحالية للدورة الانتخابية:
+          </p>
+          <div class="stage-presets">
+            <button type="button" class="stage-preset-btn" data-stage="nomination">
+              <b>1️⃣ مرحلة استقبال الترشيحات</b>
+              <span>فتح الترشيح · إغلاق الاقتراع · إخفاء النتائج</span>
+            </button>
+            <button type="button" class="stage-preset-btn" data-stage="voting">
+              <b>2️⃣ مرحلة الاقتراع المباشر</b>
+              <span>إغلاق الترشيح · فتح الاقتراع · إخفاء النتائج</span>
+            </button>
+            <button type="button" class="stage-preset-btn" data-stage="results">
+              <b>3️⃣ إغلاق الصندوق وإعلان النتائج</b>
+              <span>إغلاق الترشيح والاقتراع · إعلان النتائج للجمهور</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="panel">
           <h3>الموعد النهائي لإغلاق التصويت التلقائي</h3>
           <p style="color:var(--text-secondary);font-size:.86rem;margin-bottom:12px">
-            عند الوصول إلى هذا الموعد يُغلق الاقتراع تلقائياً على مستوى الخادم وتتوقف استقبال الأصوات.
+            عند الوصول إلى هذا الموعد يُغلق الاقتراع تلقائياً على مستوى الخادم ويتوقف استقبال الأصوات.
           </p>
           <div class="admin-grid-deadline">
             <div class="field"><label>التاريخ والوقت المحدد</label>
               <input class="input" type="datetime-local" id="set-deadline"></div>
             <div style="display:flex;gap:8px;flex-wrap:wrap">
-              <button class="btn btn-primary" id="saveDeadline">حفظ الموعد</button>
-              <button class="btn btn-ghost" id="clearDeadline">مسح</button>
+              <button type="button" class="btn btn-primary" id="saveDeadline">حفظ الموعد</button>
+              <button type="button" class="btn btn-ghost" id="clearDeadline">مسح</button>
             </div>
           </div>
           <p class="mini" id="deadlineState" style="margin-top:10px"></p>
@@ -831,18 +903,34 @@ tr:hover td { background: var(--bg-card-hover); }
           </p>
           <div class="admin-grid-1">
             <div class="field">
-              <label>الدفعات الأكاديمية المصرح لها بالاقتراع والترشح (مفصولة بفواصل)</label>
-              <input class="input" id="set-allowed_batches" placeholder="مثال: ST20, ST21, ST22, ST23" maxlength="160">
-              <small class="hint">يتم التحقق تلقائياً من الرقم الجامعي وتحديث إحصاءات الدفعات وفلاتر المرشحين في الحال.</small>
+              <label>الدفعات الأكاديمية المصرح لها بالاقتراع والترشح (مفصولة بفواصل أو مسافات، أو * لقبول جميع دفعات الكلية)</label>
+              <input class="input" id="set-allowed_batches" placeholder="مثال: ST19, ST20, ST21, ST22, ST23, ST24, ST25, ST26" maxlength="200" style="direction:ltr;text-align:right">
+              <div class="batch-quick-wrap" id="batchQuickChips">
+                <button type="button" class="batch-chip-toggle" data-batch="ST19">ST19</button>
+                <button type="button" class="batch-chip-toggle" data-batch="ST20">ST20</button>
+                <button type="button" class="batch-chip-toggle" data-batch="ST21">ST21</button>
+                <button type="button" class="batch-chip-toggle" data-batch="ST22">ST22</button>
+                <button type="button" class="batch-chip-toggle" data-batch="ST23">ST23</button>
+                <button type="button" class="batch-chip-toggle" data-batch="ST24">ST24</button>
+                <button type="button" class="batch-chip-toggle" data-batch="ST25">ST25</button>
+                <button type="button" class="batch-chip-toggle" data-batch="ST26">ST26</button>
+                <button type="button" class="batch-chip-toggle" data-batch="*">* (كافة الدفعات)</button>
+              </div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px" id="batchPresetBtns">
+                <button type="button" class="preset-chip" data-bpreset="ST22, ST23, ST24, ST25, ST26">ST22 وتحت (ST22..ST26)</button>
+                <button type="button" class="preset-chip" data-bpreset="ST19, ST20, ST21, ST22, ST23, ST24, ST25, ST26">الكل (ST19..ST26)</button>
+                <button type="button" class="preset-chip" data-bpreset="*">قبول أي دفعة تلقائياً (*)</button>
+              </div>
+              <small class="hint" id="batchParsedPreview">الدفعات المعتمدة حالياً: —</small>
             </div>
           </div>
           <div class="set-grid" style="margin-top:14px">
             <div class="switch"><div><b>إلزامية كتابة سبب ومعيار الاختيار</b><span>إلزام المصوّت بتوضيح سبب اختياره للمرشح وفق معيار الكفاءة</span></div>
               <label class="tgl"><input type="checkbox" id="sw-require-reason"><i></i></label></div>
-            <div class="switch"><div><b>إلزامية أداء القسم الشرعي</b><span>إلزام المصوّت بالقسم بالله العظيم قبل إرسال الصوت</span></div>
+            <div class="switch"><div><b>إلزامية أداء القسم الشرعي للمصوّت</b><span>إلزام المصوّت بالقسم بالله العظيم قبل إرسال الصوت</span></div>
               <label class="tgl"><input type="checkbox" id="sw-require-oath"><i></i></label></div>
           </div>
-          <button class="btn btn-primary" id="saveRules" style="margin-top:14px">حفظ ضوابط ومعايير الاقتراع</button>
+          <button type="button" class="btn btn-primary" id="saveRules" style="margin-top:14px">حفظ ضوابط ومعايير الاقتراع</button>
         </div>
       </div>
 
@@ -851,7 +939,7 @@ tr:hover td { background: var(--bg-card-hover); }
         <div class="panel">
           <h3>قنوات الدعم والتواصل الرئاسي</h3>
           <p style="color:var(--text-secondary);font-size:.86rem;margin-bottom:12px">
-            بيانات التواصل الرسمية المعتمدة لحل استفسارات الطلاب وتلقي البلاغات.
+            بيانات التواصل الرسمية المعتمدة لحل استفسارات الطلاب وتلقي البلاغات (اترك أي حقل فارغاً لإخفائه من الواجهة).
           </p>
           <div class="admin-grid-2">
             <div class="field"><label>رقم هاتف الواتساب الرسمي</label>
@@ -859,7 +947,7 @@ tr:hover td { background: var(--bg-card-hover); }
             <div class="field"><label>البريد الإلكتروني للجنة</label>
               <input class="input" id="set-support_email" placeholder="csa@iua.edu.sd" style="direction:ltr;text-align:right" maxlength="80"></div>
           </div>
-          <button class="btn btn-primary" id="saveContact" style="margin-top:14px">حفظ بيانات التواصل</button>
+          <button type="button" class="btn btn-primary" id="saveContact" style="margin-top:14px">حفظ بيانات التواصل</button>
         </div>
       </div>
 
@@ -996,6 +1084,6 @@ tr:hover td { background: var(--bg-card-hover); }
 
 <div id="toast-wrap"></div>
 
-<script src="/js/admin.js?v=81"></script>
+<script src="/js/admin.js?v=83"></script>
 </body>
 </html>

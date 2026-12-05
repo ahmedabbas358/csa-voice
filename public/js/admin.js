@@ -186,7 +186,7 @@ function goPage(p) {
 async function loadAll() {
   try {
     const [st, cfg] = await Promise.all([api('/api/admin/stats'), api('/api/admin/me')]);
-    applySettings(cfg.settings);
+    if (!isSettingsDirty) applySettings(cfg.settings);
     renderCmdStrip(cfg.settings);
     renderKpis(st);
   } catch {}
@@ -197,11 +197,18 @@ async function loadAll() {
 $('#refreshBtn').addEventListener('click', () => { loadAll(); toast('تم تحديث البيانات بنجاح', 'ok'); });
 
 function renderCmdStrip(s) {
-  const v = $('#cmdVoting'), n = $('#cmdNom'), r = $('#cmdRes'), b = $('#cmdBanner');
+  const v = $('#cmdVoting'), n = $('#cmdNom'), r = $('#cmdRes'), a = $('#cmdAuto'), b = $('#cmdBanner');
+  const dl = s.voting_deadline || '';
+  const dlPassed = dl ? Date.now() > new Date(dl).getTime() : false;
   if (v) {
-    const on = s.voting_open === '1';
-    v.className = 'cmd-pill ' + (on ? 'live' : 'warn');
-    v.textContent = on ? '● الاقتراع: مفتوح' : '○ الاقتراع: مغلق';
+    if (s.voting_open === '1' && dlPassed) {
+      v.className = 'cmd-pill danger';
+      v.textContent = '⛔ الاقتراع: متوقف (موعد منتهٍ)';
+    } else {
+      const on = s.voting_open === '1';
+      v.className = 'cmd-pill ' + (on ? 'live' : 'warn');
+      v.textContent = on ? '● الاقتراع: مفتوح' : '○ الاقتراع: مغلق';
+    }
   }
   if (n) {
     const on = s.nominations_open === '1';
@@ -212,6 +219,11 @@ function renderCmdStrip(s) {
     const on = s.results_public === '1';
     r.className = 'cmd-pill ' + (on ? 'live' : '');
     r.textContent = on ? '● النتائج: معلنة للجمهور' : '○ النتائج: سرية';
+  }
+  if (a) {
+    const on = s.auto_approve === '1';
+    a.className = 'cmd-pill ' + (on ? 'warn' : '');
+    a.textContent = on ? '● الاعتماد التلقائي: مفعّل' : '○ الاعتماد: يدوي';
   }
   if (b) {
     const on = s.banner_enabled === '1';
@@ -243,9 +255,14 @@ function renderKpis(s) {
     ? s.byBatch
     : [{ batch: 'ST20', votes: s.votesST20 || 0 }, { batch: 'ST21', votes: s.votesST21 || 0 }, { batch: 'ST22', votes: s.votesST22 || 0 }];
 
+  const activeBatches = typeof s.activeBatchCount === 'number'
+    ? s.activeBatchCount
+    : batchList.filter(b => b.votes > 0).length;
+
   $('#voteKpi').innerHTML = `
     <div class="kpi"><b>${s.votesTotal}</b><span>إجمالي الأصوات</span></div>
-    ${batchList.map(b => `<div class="kpi"><b>${b.votes}</b><span>أصوات ${esc(b.batch)}</span></div>`).join('')}
+    <div class="kpi"><b>${s.votesLast24h || 0}</b><span>أصوات آخر 24 ساعة</span></div>
+    <div class="kpi"><b>${activeBatches}</b><span>دفعات مشارِكة</span></div>
     <div class="kpi"><b>${s.uniqueIps}</b><span>شبكات IP مسجّلة</span></div>
     <div class="kpi"><b>${s.auditTotal}</b><span>إجراء موثّق</span></div>`;
 
@@ -301,6 +318,7 @@ function renderDeviceTelemetry(s) {
    إدارة المرشحين + البحث + الإضافة اليدوية
    ============================================================ */
 let candFilter = 'all';
+let candBatchFilter = 'all';
 let candSearchQuery = '';
 let cachedCands = [];
 
@@ -316,19 +334,84 @@ $('#adminCandSearch')?.addEventListener('input', e => {
   candSearchQuery = e.target.value.trim().toLowerCase();
   renderCandidatesTable();
 });
+$('#adminCandBatchFilter')?.addEventListener('change', e => {
+  candBatchFilter = e.target.value;
+  renderCandidatesTable();
+});
+$('#approveAllPendingBtn')?.addEventListener('click', async () => {
+  const pendingList = cachedCands.filter(c => c.status === 'pending');
+  if (!pendingList.length) return;
+  const ok = await askConfirm(
+    'اعتماد كافة الترشيحات المعلّقة',
+    `سيتم اعتماد ${pendingList.length} مرشحاً في الانتظار وإظهارهم فوراً في بوابة التصويت.`,
+    `اعتماد الكل (${pendingList.length})`
+  );
+  if (!ok) return;
+  const btn = $('#approveAllPendingBtn');
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ جارِ الاعتماد…'; }
+  try {
+    for (const c of pendingList) {
+      await api(`/api/admin/candidates/${c.id}`, { method: 'PATCH', body: { status: 'approved' } });
+    }
+    notifyConfigUpdated();
+    toast(`تم اعتماد ${pendingList.length} مرشحين بنجاح`, 'ok');
+    loadCandidates(); loadAll();
+  } catch (ex) {
+    toast(ex.message, 'err');
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = '✓ اعتماد جميع المعلّقين'; }
+  }
+});
 
 async function loadCandidates() {
   try {
     const r = await api('/api/admin/candidates?status=' + candFilter);
     cachedCands = r.candidates || [];
+    updateCandFiltersAndSummary();
     renderCandidatesTable();
   } catch (e) {
     $('#candRows').innerHTML = `<tr><td colspan="8" style="color:var(--danger)">${esc(e.message)}</td></tr>`;
   }
 }
 
+function updateCandFiltersAndSummary() {
+  const counts = new Map();
+  let pendingCnt = 0;
+  for (const c of cachedCands) {
+    const b = c.batch || 'أخرى';
+    counts.set(b, (counts.get(b) || 0) + 1);
+    if (c.status === 'pending') pendingCnt++;
+  }
+  const bulkBtn = $('#approveAllPendingBtn');
+  if (bulkBtn) {
+    bulkBtn.classList.toggle('hidden', pendingCnt === 0);
+    if (pendingCnt > 0) bulkBtn.textContent = `✓ اعتماد المعلّقين (${pendingCnt})`;
+  }
+  const sel = $('#adminCandBatchFilter');
+  const sortedBatches = [...counts.keys()].sort();
+  if (sel) {
+    sel.innerHTML = `<option value="all">جميع الدفعات (${cachedCands.length})</option>` +
+      sortedBatches.map(b => `<option value="${esc(b)}">${esc(b)} (${counts.get(b)})</option>`).join('');
+    if ([...sel.options].some(o => o.value === candBatchFilter)) sel.value = candBatchFilter;
+    else { sel.value = 'all'; candBatchFilter = 'all'; }
+  }
+  const sum = $('#adminCandBatchSummary');
+  if (sum) {
+    sum.innerHTML = sortedBatches.length
+      ? sortedBatches.map(b => `<button type="button" class="batch-chip-toggle ${candBatchFilter === b ? 'on' : ''}" data-candsum="${esc(b)}">${esc(b)}: ${counts.get(b)} مرشح</button>`).join('')
+      : '';
+    sum.querySelectorAll('[data-candsum]').forEach(btn => btn.addEventListener('click', () => {
+      candBatchFilter = candBatchFilter === btn.dataset.candsum ? 'all' : btn.dataset.candsum;
+      if (sel) sel.value = candBatchFilter;
+      updateCandFiltersAndSummary();
+      renderCandidatesTable();
+    }));
+  }
+}
+
 function renderCandidatesTable() {
   const rows = cachedCands.filter(c => {
+    if (candBatchFilter !== 'all' && (c.batch || 'أخرى') !== candBatchFilter) return false;
     if (!candSearchQuery) return true;
     return (c.name || '').toLowerCase().includes(candSearchQuery) ||
       (c.university_id || '').toLowerCase().includes(candSearchQuery) ||
@@ -506,9 +589,23 @@ $('#addCandForm')?.addEventListener('submit', async e => {
 let cachedVotes = [];
 let voteSearchQuery = '';
 let voteOnlyDupIp = false;
+let voteBatchFilter = 'all';
+let voteCandFilter = 'all';
+let voteRowLimit = 100;
 
 $('#adminVoteSearch')?.addEventListener('input', e => {
   voteSearchQuery = e.target.value.trim().toLowerCase();
+  voteRowLimit = 100;
+  renderVotesTable();
+});
+$('#adminVoteBatchFilter')?.addEventListener('change', e => {
+  voteBatchFilter = e.target.value;
+  voteRowLimit = 100;
+  renderVotesTable();
+});
+$('#adminVoteCandFilter')?.addEventListener('change', e => {
+  voteCandFilter = e.target.value;
+  voteRowLimit = 100;
   renderVotesTable();
 });
 
@@ -517,14 +614,46 @@ $('#voteDupFilterBtn')?.addEventListener('click', e => {
   e.target.style.background = voteOnlyDupIp ? 'var(--danger-surface)' : '';
   e.target.style.color = voteOnlyDupIp ? 'var(--danger)' : '';
   e.target.style.borderColor = voteOnlyDupIp ? 'var(--danger)' : '';
+  voteRowLimit = 100;
   renderVotesTable();
 });
+
+function populateVoteFilters() {
+  const bSel = $('#adminVoteBatchFilter');
+  const cSel = $('#adminVoteCandFilter');
+  if (bSel) {
+    const bMap = new Map();
+    for (const v of cachedVotes) {
+      const b = v.batch || 'أخرى';
+      bMap.set(b, (bMap.get(b) || 0) + 1);
+    }
+    bSel.innerHTML = `<option value="all">جميع الدفعات (${cachedVotes.length})</option>` +
+      [...bMap.keys()].sort().map(b => `<option value="${esc(b)}">${esc(b)} (${bMap.get(b)})</option>`).join('');
+    if ([...bSel.options].some(o => o.value === voteBatchFilter)) bSel.value = voteBatchFilter;
+    else { bSel.value = 'all'; voteBatchFilter = 'all'; }
+  }
+  if (cSel) {
+    const cMap = new Map();
+    for (const v of cachedVotes) {
+      if (!v.candidate_id) continue;
+      const key = String(v.candidate_id);
+      if (!cMap.has(key)) cMap.set(key, { name: v.candidate_name || ('#' + key), count: 0 });
+      cMap.get(key).count++;
+    }
+    cSel.innerHTML = `<option value="all">جميع المرشحين</option>` +
+      [...cMap.entries()].sort((a, b) => b[1].count - a[1].count).map(([id, info]) =>
+        `<option value="${esc(id)}">${esc(info.name)} (${info.count})</option>`).join('');
+    if ([...cSel.options].some(o => o.value === voteCandFilter)) cSel.value = voteCandFilter;
+    else { cSel.value = 'all'; voteCandFilter = 'all'; }
+  }
+}
 
 async function loadVotes() {
   try {
     const r = await api('/api/admin/votes');
     renderAdminResults(r.results);
     cachedVotes = r.votes || [];
+    populateVoteFilters();
     renderVotesTable();
   } catch (e) {
     $('#voteRows').innerHTML = `<tr><td colspan="10" style="color:var(--danger)">${esc(e.message)}</td></tr>`;
@@ -534,6 +663,8 @@ async function loadVotes() {
 function renderVotesTable() {
   const rows = cachedVotes.filter(v => {
     if (voteOnlyDupIp && Number(v.ip_count) <= 1) return false;
+    if (voteBatchFilter !== 'all' && (v.batch || 'أخرى') !== voteBatchFilter) return false;
+    if (voteCandFilter !== 'all' && String(v.candidate_id) !== String(voteCandFilter)) return false;
     if (!voteSearchQuery) return true;
     return (v.voter_name || '').toLowerCase().includes(voteSearchQuery) ||
       (v.university_id || '').toLowerCase().includes(voteSearchQuery) ||
@@ -542,12 +673,15 @@ function renderVotesTable() {
       (v.ip || '').toLowerCase().includes(voteSearchQuery);
   });
 
+  const foot = $('#voteTableFooter');
   if (!rows.length) {
     $('#voteRows').innerHTML = `<tr><td colspan="10" style="text-align:center;color:var(--text-muted);padding:28px">لا توجد أصوات مطابقة</td></tr>`;
+    if (foot) foot.innerHTML = '';
     return;
   }
 
-  $('#voteRows').innerHTML = rows.map((v, i) => `
+  const visible = rows.slice(0, voteRowLimit);
+  $('#voteRows').innerHTML = visible.map((v, i) => `
     <tr>
       <td>${i + 1}</td>
       <td>
@@ -574,6 +708,16 @@ function renderVotesTable() {
       <td><span class="mini">${fmtDate(v.created_at)}</span></td>
       <td><div class="row-acts"><button class="danger" data-delvote="${v.id}">إبطال</button></div></td>
     </tr>`).join('');
+
+  if (foot) {
+    if (rows.length > visible.length) {
+      foot.innerHTML = `<span class="mini">يعرض ${visible.length} من ${rows.length}</span>
+        <button type="button" class="btn btn-ghost btn-sm" id="voteShowMoreBtn">عرض المزيد (+100)</button>`;
+      $('#voteShowMoreBtn')?.addEventListener('click', () => { voteRowLimit += 100; renderVotesTable(); });
+    } else {
+      foot.innerHTML = `<span class="mini">إجمالي السجلات المعروضة: ${rows.length}</span>`;
+    }
+  }
 }
 
 $('#voteRows').addEventListener('click', async e => {
@@ -813,13 +957,14 @@ async function loadSecurity() {
 
     const checks = [
       ['كلمة مرور مخصّصة (ليست الافتراضية)', !s.defaultPasswordInUse, 'settings'],
+      ['تخزين بيانات مشترك ودائم (' + (s.storageEngine === 'vercel-blob' ? 'Vercel Private Blob' : 'SQLite') + ')', !!s.persistentStorage, null],
       ['تواقيع الإيصالات والجلسات الرقمية HMAC-SHA256', true, null],
       ['رؤوس حماية: CSP · X-Frame-Options · nosniff', true, null],
       ['منع CSRF: طلبات JSON فقط + CORS محدود', true, null],
       ['تحديد معدّل الطلبات لكل IP', true, null],
       ['حماية النتائج: لا حذف صامت لمرشح له أصوات', true, null],
       ['تسجيل كامل: IP + المتصفح + الوقت لكل إجراء', true, null],
-      ['HTTPS/HSTS (يتطلب تشغيل الخادم بـ HTTPS=1)', !!s.https, null]
+      ['HTTPS/HSTS مفعّل', !!s.https, null]
     ];
     const okCount = checks.filter(c => c[1]).length;
     const score = Math.round((okCount / checks.length) * 100);
@@ -914,20 +1059,32 @@ $('#backupBtn').addEventListener('click', async () => {
 });
 
 /* ============================================================
-   الإعدادات والمزامنة التلقائية (Auto-Save + BroadcastChannel)
+   الإعدادات والمزامنة التسلسلية الآمنة (CAS + BroadcastChannel)
    ============================================================ */
 let isSettingsDirty = false;
-function markSettingsDirty(dirty = true) {
-  isSettingsDirty = !!dirty;
+let settingsEditSeq = 0;
+let settingsSaveQueue = Promise.resolve();
+let lastSyncedSettings = {};
+
+function setSyncBadgeState(state, customMsg) {
   const badge = $('#settingsSyncBadge');
   if (!badge) return;
-  if (dirty) {
+  if (state === 'dirty') {
     badge.className = 'sync-badge dirty';
-    badge.textContent = '⏳ جارِ حفظ ومزامنة التعديلات…';
+    badge.textContent = customMsg || '⏳ جارِ حفظ ومزامنة التعديلات…';
+  } else if (state === 'error') {
+    badge.className = 'sync-badge err';
+    badge.textContent = customMsg || '⚠️ تعذّر الحفظ — أعد المحاولة';
   } else {
     badge.className = 'sync-badge in-sync';
-    badge.textContent = '✓ جميع الإعدادات متزامنة ومطبقة';
+    badge.textContent = customMsg || '✓ جميع الإعدادات متزامنة ومطبقة';
   }
+}
+
+function markSettingsDirty(dirty = true) {
+  isSettingsDirty = !!dirty;
+  if (dirty) settingsEditSeq++;
+  setSyncBadgeState(dirty ? 'dirty' : 'in-sync');
 }
 
 function deadlineToUtcIso(raw) {
@@ -935,6 +1092,34 @@ function deadlineToUtcIso(raw) {
   if (!s) return '';
   const d = new Date(s);
   return isNaN(d.getTime()) ? '' : d.toISOString();
+}
+
+function parseBatchesInput(raw) {
+  return [...new Set(
+    String(raw == null ? '' : raw)
+      .split(/[,،;\s\n]+/)
+      .map(s => s.trim().toUpperCase().replace(/[^A-Z0-9_\-*]/g, ''))
+      .filter(Boolean)
+  )];
+}
+
+function updateBatchesPreview() {
+  const inp = $('#set-allowed_batches');
+  const prev = $('#batchParsedPreview');
+  if (!inp) return;
+  const list = parseBatchesInput(inp.value);
+  $$('#batchQuickChips .batch-chip-toggle').forEach(btn => {
+    btn.classList.toggle('on', list.includes(btn.dataset.batch));
+  });
+  if (prev) {
+    if (list.includes('*') || list.includes('ALL')) {
+      prev.innerHTML = '<b style="color:var(--brand)">✓ وضع القبول المفتوح (*): يُسمح بجميع دفعات الكلية ST19, ST20, ST21, ST22, ST23, ST24... تلقائياً.</b>';
+    } else if (list.length) {
+      prev.innerHTML = `الدفعات المعتمدة حالياً (${list.length}): <b style="color:var(--brand)">${list.map(esc).join(' · ')}</b>`;
+    } else {
+      prev.innerHTML = '<b style="color:var(--gold)">⚠️ القائمة فارغة — سيُسمح بأي رقم جامعي صالح البنية!</b>';
+    }
+  }
 }
 
 function updateBannerPreview() {
@@ -972,6 +1157,7 @@ function updateHeroPreview() {
 }
 
 function applySettings(s) {
+  lastSyncedSettings = { ...s };
   if ($('#sw-voting')) $('#sw-voting').checked = s.voting_open === '1';
   if ($('#sw-nom')) $('#sw-nom').checked = s.nominations_open === '1';
   if ($('#sw-res')) $('#sw-res').checked = s.results_public === '1';
@@ -995,11 +1181,13 @@ function applySettings(s) {
   if ($('#set-support_email')) $('#set-support_email').value = s.support_email || '';
   const dl = s.voting_deadline || '';
   if ($('#set-deadline')) $('#set-deadline').value = dl ? toLocalInput(dl) : '';
-  renderDeadlineState(dl);
+  renderDeadlineState(dl, s.voting_open);
 
   updateBannerPreview();
   updateHeroPreview();
-  markSettingsDirty(false);
+  updateBatchesPreview();
+  isSettingsDirty = false;
+  setSyncBadgeState('in-sync');
 }
 
 $$('#settingsSubnav .settings-tab-btn').forEach(btn => {
@@ -1012,8 +1200,8 @@ $$('#settingsSubnav .settings-tab-btn').forEach(btn => {
   });
 });
 
-function collectSettingsFormData() {
-  return {
+function collectSettingsFormData(keysSubset = null) {
+  const all = {
     voting_open: $('#sw-voting') && $('#sw-voting').checked ? '1' : '0',
     nominations_open: $('#sw-nom') && $('#sw-nom').checked ? '1' : '0',
     results_public: $('#sw-res') && $('#sw-res').checked ? '1' : '0',
@@ -1037,25 +1225,68 @@ function collectSettingsFormData() {
     support_whatsapp: $('#set-support_whatsapp') ? $('#set-support_whatsapp').value : '',
     support_email: $('#set-support_email') ? $('#set-support_email').value : ''
   };
+  if (!keysSubset) return all;
+  const sub = {};
+  for (const k of keysSubset) if (k in all) sub[k] = all[k];
+  return sub;
+}
+
+function enqueueSettingsSave(patch, { silent = false, fullRefresh = false, msg = 'تم حفظ وتطبيق التعديلات بنجاح!' } = {}) {
+  const mySeq = settingsEditSeq;
+  setSyncBadgeState('dirty');
+  settingsSaveQueue = settingsSaveQueue.then(async () => {
+    const r = await api('/api/admin/settings', { method: 'PUT', body: patch });
+    notifyConfigUpdated();
+    if (r.settings) {
+      lastSyncedSettings = { ...r.settings };
+      renderCmdStrip(r.settings);
+      if (fullRefresh) applySettings(r.settings);
+      else {
+        renderDeadlineState(r.settings.voting_deadline || '', r.settings.voting_open);
+        if ('allowed_batches' in patch && $('#set-allowed_batches')) {
+          $('#set-allowed_batches').value = r.settings.allowed_batches || '';
+          updateBatchesPreview();
+        }
+      }
+    }
+    if (settingsEditSeq === mySeq) {
+      isSettingsDirty = false;
+      setSyncBadgeState('in-sync');
+    }
+    if (!silent) toast(msg, 'ok');
+    return r;
+  }).catch(err => {
+    setSyncBadgeState('error', '⚠️ تعذّر الحفظ: ' + err.message);
+    toast(err.message, 'err');
+    throw err;
+  });
+  return settingsSaveQueue;
 }
 
 let autoSaveTimer = null;
 function triggerAutoSave() {
   if (autoSaveTimer) clearTimeout(autoSaveTimer);
-  autoSaveTimer = setTimeout(() => { saveAllSettingsSilently(); }, 700);
+  autoSaveTimer = setTimeout(() => { saveDirtyFieldsSilently(); }, 850);
 }
 
-async function saveAllSettingsSilently() {
+async function saveDirtyFieldsSilently() {
   if (!isSettingsDirty) return;
-  const body = collectSettingsFormData();
-  try {
-    const r = await api('/api/admin/settings', { method: 'PUT', body });
-    notifyConfigUpdated();
-    markSettingsDirty(false);
-    if (r.settings) renderCmdStrip(r.settings);
-  } catch (err) {
-    console.warn('Auto-save err:', err);
+  const all = collectSettingsFormData();
+  const diff = {};
+  let hasDiff = false;
+  for (const [k, v] of Object.entries(all)) {
+    if (k === 'voting_deadline') continue; // الموعد يُحفظ حصراً بأزراره المخصصة
+    if (String(lastSyncedSettings[k] ?? '') !== String(v)) {
+      diff[k] = v;
+      hasDiff = true;
+    }
   }
+  if (!hasDiff) {
+    isSettingsDirty = false;
+    setSyncBadgeState('in-sync');
+    return;
+  }
+  try { await enqueueSettingsSave(diff, { silent: true }); } catch {}
 }
 
 const toggleMap = {
@@ -1069,22 +1300,45 @@ const toggleMap = {
 };
 
 $$('#p-settings input:not([type="password"]), #p-settings textarea, #p-settings select').forEach(input => {
-  if (toggleMap[input.id]) return; // المفاتيح التشغيلية لها معالج فوري مستقل يمنع التكرار
-  input.addEventListener('input', () => {
+  if (toggleMap[input.id] || input.id === 'set-deadline') return;
+  const onEdit = () => {
     markSettingsDirty(true);
     updateBannerPreview();
     updateHeroPreview();
+    updateBatchesPreview();
     triggerAutoSave();
-  });
-  input.addEventListener('change', () => {
-    markSettingsDirty(true);
-    updateBannerPreview();
-    updateHeroPreview();
-    triggerAutoSave();
-  });
-  input.addEventListener('blur', () => {
-    if (isSettingsDirty) saveAllSettingsSilently();
-  });
+  };
+  input.addEventListener('input', onEdit);
+  input.addEventListener('change', onEdit);
+});
+
+// أزرار الدفعات السريعة وقوالب السنوات في معايير الاقتراع
+$('#batchQuickChips')?.addEventListener('click', e => {
+  const b = e.target.closest('.batch-chip-toggle');
+  if (!b || !$('#set-allowed_batches')) return;
+  const code = b.dataset.batch;
+  if (code === '*') {
+    $('#set-allowed_batches').value = '*';
+  } else {
+    const list = parseBatchesInput($('#set-allowed_batches').value).filter(x => x !== '*' && x !== 'ALL');
+    const idx = list.indexOf(code);
+    if (idx >= 0) list.splice(idx, 1);
+    else list.push(code);
+    list.sort();
+    $('#set-allowed_batches').value = list.join(', ');
+  }
+  markSettingsDirty(true);
+  updateBatchesPreview();
+  triggerAutoSave();
+});
+
+$('#batchPresetBtns')?.addEventListener('click', e => {
+  const b = e.target.closest('[data-bpreset]');
+  if (!b || !$('#set-allowed_batches')) return;
+  $('#set-allowed_batches').value = b.dataset.bpreset;
+  markSettingsDirty(true);
+  updateBatchesPreview();
+  triggerAutoSave();
 });
 
 function notifyConfigUpdated() {
@@ -1095,25 +1349,21 @@ function notifyConfigUpdated() {
   } catch {}
 }
 
-async function saveAllSettings() {
-  const body = collectSettingsFormData();
-  const btn = $('#saveAllSettingsBtn');
-  if (btn) { btn.disabled = true; btn.textContent = '⏳ جارِ الحفظ والتطبيق…'; }
+async function saveSettingsKeys(keysSubset, btnEl, msg) {
+  if (autoSaveTimer) clearTimeout(autoSaveTimer);
+  const body = collectSettingsFormData(keysSubset);
+  const orig = btnEl ? btnEl.textContent : '';
+  if (btnEl) { btnEl.disabled = true; btnEl.textContent = '⏳ جارِ الحفظ والتطبيق…'; }
   try {
-    await api('/api/admin/settings', { method: 'PUT', body });
-    notifyConfigUpdated();
-    toast('تم حفظ وتطبيق كافة الإعدادات على المنصة بنجاح!', 'ok');
-    const me = await api('/api/admin/me');
-    applySettings(me.settings);
-    renderCmdStrip(me.settings);
-    markSettingsDirty(false);
-  } catch (err) {
-    toast(err.message, 'err');
-  } finally {
-    if (btn) { btn.disabled = false; btn.textContent = '💾 حفظ وتطبيق كافة الإعدادات'; }
+    await enqueueSettingsSave(body, { silent: false, fullRefresh: !keysSubset, msg });
+  } catch {} finally {
+    if (btnEl) { btnEl.disabled = false; btnEl.textContent = orig; }
   }
 }
-$('#saveAllSettingsBtn')?.addEventListener('click', saveAllSettings);
+
+$('#saveAllSettingsBtn')?.addEventListener('click', () =>
+  saveSettingsKeys(null, $('#saveAllSettingsBtn'), 'تم حفظ وتطبيق كافة الإعدادات على المنصة بنجاح!')
+);
 
 function toLocalInput(iso) {
   const d = new Date(iso);
@@ -1121,61 +1371,136 @@ function toLocalInput(iso) {
   const p = n => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
 }
-function renderDeadlineState(iso) {
+function renderDeadlineState(iso, votingOpenVal) {
   const el = $('#deadlineState');
+  const conflict = $('#deadlineConflictAlert');
+  const passed = iso ? (Date.now() > new Date(iso).getTime()) : false;
+  const isManualOpen = (votingOpenVal ?? lastSyncedSettings.voting_open) === '1';
+  if (conflict) conflict.classList.toggle('hidden', !(passed && isManualOpen));
   if (!el) return;
   if (!iso) { el.textContent = 'لا يوجد موعد محدد — الإغلاق يدوي من مفتاح «فتح الاقتراع».'; return; }
-  const d = new Date(iso);
-  const passed = Date.now() > d.getTime();
   el.innerHTML = passed
-    ? `<span style="color:var(--danger);font-weight:700">⛔ انتهى الموعد (${fmtDate(iso)}) — التصويت مغلق تلقائياً.</span>`
+    ? `<span style="color:var(--danger);font-weight:700">⛔ انتهى الموعد (${fmtDate(iso)}) — التصويت مغلق تلقائياً على مستوى الخادم.</span>`
     : `✓ التصويت مفتوح حتى <b>${fmtDate(iso)}</b> ثم يُغلق تلقائياً.`;
 }
+
 $('#saveDeadline').addEventListener('click', async () => {
   const v = $('#set-deadline').value;
+  if (v && isNaN(new Date(v).getTime())) return toast('صيغة التاريخ غير صالحة', 'err');
   const iso = deadlineToUtcIso(v);
+  if (autoSaveTimer) clearTimeout(autoSaveTimer);
   try {
-    if (autoSaveTimer) clearTimeout(autoSaveTimer);
-    await api('/api/admin/settings', { method: 'PUT', body: { voting_deadline: iso } });
-    notifyConfigUpdated();
-    toast(iso ? 'تم حفظ موعد إغلاق التصويت' : 'تم مسح الموعد', 'ok');
-    const me = await api('/api/admin/me');
-    applySettings(me.settings);
-  } catch (e) { toast(e.message, 'err'); }
+    await enqueueSettingsSave({ voting_deadline: iso }, {
+      silent: false, fullRefresh: true,
+      msg: iso ? 'تم حفظ موعد إغلاق التصويت' : 'تم مسح الموعد'
+    });
+  } catch {}
 });
 $('#clearDeadline').addEventListener('click', async () => {
+  if (autoSaveTimer) clearTimeout(autoSaveTimer);
   try {
-    if (autoSaveTimer) clearTimeout(autoSaveTimer);
-    await api('/api/admin/settings', { method: 'PUT', body: { voting_deadline: '' } });
-    notifyConfigUpdated();
-    toast('تم مسح موعد الإغلاق', 'ok');
-    $('#set-deadline').value = '';
-    renderDeadlineState('');
-    markSettingsDirty(false);
-  } catch (e) { toast(e.message, 'err'); }
+    await enqueueSettingsSave({ voting_deadline: '' }, { silent: false, fullRefresh: true, msg: 'تم مسح موعد الإغلاق' });
+  } catch {}
+});
+$('#fixDeadlineConflictBtn')?.addEventListener('click', async () => {
+  if (autoSaveTimer) clearTimeout(autoSaveTimer);
+  try {
+    await enqueueSettingsSave({ voting_open: '1', voting_deadline: '' }, {
+      silent: false, fullRefresh: true,
+      msg: 'تم مسح الموعد المنتهي وفتح صندوق الاقتراع للجمهور فوراً!'
+    });
+  } catch {}
 });
 
 Object.keys(toggleMap).forEach(id => {
   const el = $('#' + id);
-  if (el) {
-    el.addEventListener('change', async e => {
-      if (autoSaveTimer) clearTimeout(autoSaveTimer);
-      try {
-        const r = await api('/api/admin/settings', { method: 'PUT', body: { [toggleMap[id]]: e.target.checked ? '1' : '0' } });
-        notifyConfigUpdated();
-        toast('تم تحديث الإعداد وتطبيقه بنجاح', 'ok');
-        updateBannerPreview();
-        markSettingsDirty(false);
-        if (r.settings) renderCmdStrip(r.settings);
-      } catch (ex) { toast(ex.message, 'err'); e.target.checked = !e.target.checked; }
-    });
-  }
+  if (!el) return;
+  el.addEventListener('change', async e => {
+    if (autoSaveTimer) clearTimeout(autoSaveTimer);
+    const key = toggleMap[id];
+    const nextVal = e.target.checked ? '1' : '0';
+    // إذا حاول المشرف فتح التصويت وهناك موعد نهائي قديم منتهٍ، نعرض تنبيهاً للمعالجة
+    if (key === 'voting_open' && nextVal === '1') {
+      const dl = lastSyncedSettings.voting_deadline || deadlineToUtcIso($('#set-deadline')?.value || '');
+      if (dl && Date.now() > new Date(dl).getTime()) {
+        const clearIt = await askConfirm(
+          'الموعد النهائي المحدد منتهٍ بالفعل',
+          'فتح التصويت لن يظهر للطلاب ما دام الموعد القديم منتهياً. هل تريد مسح الموعد القديم وفتح الصندوق فوراً؟',
+          'نعم، امسح الموعد وافتح الاقتراع'
+        );
+        if (clearIt) {
+          try {
+            await enqueueSettingsSave({ voting_open: '1', voting_deadline: '' }, {
+              silent: false, fullRefresh: true,
+              msg: 'تم فتح الاقتراع ومسح الموعد المنتهي بنجاح!'
+            });
+          } catch { e.target.checked = false; }
+          return;
+        }
+      }
+    }
+    try {
+      await enqueueSettingsSave({ [key]: nextVal }, {
+        silent: false, fullRefresh: false,
+        msg: 'تم حفظ وتطبيق التغيير على الموقع بنجاح!'
+      });
+      updateBannerPreview();
+    } catch {
+      e.target.checked = !e.target.checked;
+    }
+  });
 });
 
-$('#saveBanner')?.addEventListener('click', () => saveAllSettings());
-$('#saveTexts')?.addEventListener('click', () => saveAllSettings());
-$('#saveRules')?.addEventListener('click', () => saveAllSettings());
-$('#saveContact')?.addEventListener('click', () => saveAllSettings());
+// سيناريوهات المراحل الانتخابية السريعة
+$$('.stage-preset-btn').forEach(btn => {
+  btn.addEventListener('click', async () => {
+    const stage = btn.dataset.stage;
+    const map = {
+      nomination: {
+        title: 'تفعيل مرحلة استقبال الترشيحات',
+        desc: 'سيتم فتح باب الترشيح، وإغلاق الاقتراع، وإخفاء النتائج عن الجمهور.',
+        patch: { nominations_open: '1', voting_open: '0', results_public: '0' }
+      },
+      voting: {
+        title: 'تفعيل مرحلة الاقتراع المباشر',
+        desc: 'سيتم إغلاق الترشيح، وفتح التصويت فوراً (ومسح أي موعد منتهٍ)، وإبقاء النتائج سرية حتى انتهاء الفرز.',
+        patch: { nominations_open: '0', voting_open: '1', results_public: '0' }
+      },
+      results: {
+        title: 'إغلاق الصندوق وإعلان النتائج الرسمية',
+        desc: 'سيتم إغلاق الترشيح والتصويت نهائياً ونشر منصة النتائج والتتويج للجمهور فوراً.',
+        patch: { nominations_open: '0', voting_open: '0', results_public: '1' }
+      }
+    };
+    const cfg = map[stage];
+    if (!cfg) return;
+    const ok = await askConfirm(cfg.title, cfg.desc, 'تطبيق المرحلة الآن');
+    if (!ok) return;
+    const patch = { ...cfg.patch };
+    if (stage === 'voting' && lastSyncedSettings.voting_deadline && Date.now() > new Date(lastSyncedSettings.voting_deadline).getTime()) {
+      patch.voting_deadline = '';
+    }
+    try {
+      await enqueueSettingsSave(patch, { silent: false, fullRefresh: true, msg: `تم تفعيل «${cfg.title}» وتطبيقه على الموقع!` });
+    } catch {}
+  });
+});
+
+$('#saveBanner')?.addEventListener('click', () =>
+  saveSettingsKeys(['banner_enabled', 'banner_text', 'banner_level'], $('#saveBanner'), 'تم حفظ وتطبيق الشريط العاجل!')
+);
+$('#saveTexts')?.addEventListener('click', () =>
+  saveSettingsKeys([
+    'election_title', 'hero_title', 'hero_subtitle', 'president_statement',
+    'election_dates', 'association_name', 'college_name', 'university_name', 'footer_note'
+  ], $('#saveTexts'), 'تم حفظ وتطبيق الهوية والميثاق الرئاسي!')
+);
+$('#saveRules')?.addEventListener('click', () =>
+  saveSettingsKeys(['allowed_batches', 'require_reason', 'require_oath'], $('#saveRules'), 'تم حفظ ضوابط ومعايير الاقتراع!')
+);
+$('#saveContact')?.addEventListener('click', () =>
+  saveSettingsKeys(['support_whatsapp', 'support_email'], $('#saveContact'), 'تم حفظ قنوات التواصل الرسمية!')
+);
 
 /* ============================================================
    طباعة محضر الانتخابات الرسمي المعتمد (A4)

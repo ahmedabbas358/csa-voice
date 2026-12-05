@@ -91,6 +91,9 @@ async function runAllTests() {
   assert(stats.status === 200, 'إحصائيات المنصة /api/public-stats مسترجعة بنجاح');
   assert(typeof stats.json.candidates === 'number', 'عداد المرشحين الرقمي متاح');
 
+  const boot = await req('GET', '/api/bootstrap');
+  assert(boot.status === 200 && boot.json && boot.json.config && boot.json.stats, 'مسار التهيئة الموحد /api/bootstrap يعمل بنجاح');
+
   const eligOk = await req('GET', '/api/check-eligibility?id=ST230001');
   assert(eligOk.status === 200 && eligOk.json.valid === true && eligOk.json.batch === 'ST23', 'فحص أهلية الدفعة الديناميكي ST23 يعمل بنجاح');
   const eligBad = await req('GET', '/api/check-eligibility?id=BAD999');
@@ -171,10 +174,29 @@ async function runAllTests() {
   assert(expRes.status === 200, 'تصدير ملف النتائج الرسمي CSV يعمل بنجاح');
   assert(expRes.headers['content-type'].includes('text/csv'), 'نوع المحتوى المرتجع هو CSV مرمز بـ UTF-8 مع BOM');
 
-  // تنظيف سجلات الاختبار
+  // فحص تطبيق الإعدادات ومزامنة النتائج + الفواصل العربية للدفعات
+  const prevBatches = adminMe.json.settings.allowed_batches;
+  const prevResPublic = adminMe.json.settings.results_public;
+  const pubOn = await req('PUT', '/api/admin/settings', {
+    results_public: '1',
+    allowed_batches: 'ST20، ST21، ST22، ST23، ST24'
+  }, adminHeaders);
+  assert(pubOn.status === 200 && pubOn.json.settings.results_public === '1', 'تفعيل إعلان النتائج للجمهور نجح');
+  assert(pubOn.json.settings.allowed_batches.includes('ST24'), 'تطبيع الفواصل العربية للدفعات ST24 نجح');
+
+  const liveRes = await req('GET', '/api/results');
+  assert(liveRes.status === 200 && liveRes.json.results.total >= 1, 'النتائج العامة /api/results متاحة فوراً بعد الفتح');
+  const liveBoot = await req('GET', '/api/bootstrap');
+  assert(liveBoot.status === 200 && liveBoot.json.config.results_public === true && liveBoot.json.results, '/api/bootstrap يعكس فتح النتائج فوراً');
+
+  // إعادة الإعدادات وتنظيف سجلات الاختبار
+  await req('PUT', '/api/admin/settings', {
+    results_public: prevResPublic || '0',
+    allowed_batches: prevBatches || 'ST20, ST21, ST22, ST23'
+  }, adminHeaders);
   await req('DELETE', `/api/admin/candidates/${testCandId}?force=1`, null, adminHeaders);
   await req('DELETE', `/api/admin/messages/${createdMsg.id}`, null, adminHeaders);
-  console.log('  ✔ تم تنظيف بيانات الاختبار المؤقتة للحفاظ على نظافة النظام');
+  console.log('  ✔ تم تنظيف بيانات الاختبار المؤقتة وإعادة الإعدادات لحالتها الأصلية');
 
   console.log('\n======================================================');
   console.log('🎉 اكتملت جميع اختبارات الجاهزية والنزاهة v3.0 بنسبة 100%!');

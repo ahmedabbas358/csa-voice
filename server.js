@@ -1,7 +1,7 @@
 'use strict';
 /* ============================================================
-   خادم منصة انتخابات جمعية الحاسوب – IUA  (v2 — أمان مطوّر)
-   بدون أي حزم خارجية: node:http + node:sqlite فقط
+   خادم منصة انتخابات جمعية الحاسوب – IUA  (v3.1)
+   Node.js HTTP + تخزين مزدوج (SQLite محلياً / Vercel Private Blob)
    ============================================================ */
 const http = require('http');
 const fs = require('fs');
@@ -15,6 +15,8 @@ const PUBLIC_DIR = path.join(__dirname, 'public');
 const ADMIN_HTML_FILE = path.join(__dirname, 'views', 'admin.html');
 const ADMIN_HTML_FALLBACK = fs.existsSync(ADMIN_HTML_FILE) ? fs.readFileSync(ADMIN_HTML_FILE) : null;
 
+D.seedSettings().catch((e) => console.error('Initial seed warning:', e));
+
 /* ------------------------- أدوات ------------------------- */
 function sendJSON(res, code, obj) {
   res.writeHead(code, {
@@ -23,6 +25,7 @@ function sendJSON(res, code, obj) {
   });
   res.end(JSON.stringify(obj));
 }
+
 function readBody(req, limit = 64 * 1024) {
   return new Promise((resolve, reject) => {
     let size = 0;
@@ -67,12 +70,12 @@ function applySecurityHeaders(req, res) {
       "manifest-src 'self'; " +
       "frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
   );
-  if (process.env.HTTPS === '1') {
+  if (process.env.HTTPS === '1' || process.env.VERCEL === '1') {
     res.setHeader('Strict-Transport-Security', 'max-age=15552000; includeSubDomains');
   }
 }
 
-/* ------------------------- CORS (نفس الأصل أو قائمة موثوقة) ------------------------- */
+/* ------------------------- CORS ------------------------- */
 const ALLOWED_ORIGINS = String(process.env.ALLOWED_ORIGINS || '')
   .split(',').map((s) => s.trim()).filter(Boolean);
 
@@ -82,7 +85,7 @@ function applyCors(req, res) {
   let sameOrigin = false;
   try {
     sameOrigin = new URL(origin).host === req.headers.host;
-  } catch { /* origin غير صالح */ }
+  } catch {}
   if (sameOrigin || ALLOWED_ORIGINS.includes(origin)) {
     res.setHeader('Access-Control-Allow-Origin', origin);
     res.setHeader('Vary', 'Origin');
@@ -108,13 +111,12 @@ setInterval(() => {
   for (const [k, v] of rateMap) if (nowT > v.reset) rateMap.delete(k);
 }, 60 * 1000).unref();
 
-// تنظيف دوري للجلسات المنتهية
-setInterval(() => { try { D.purgeSessions(); } catch { /* ignore */ } }, 60 * 60 * 1000).unref();
-
-function isAdmin(req) {
+async function isAdmin(req) {
   const auth = req.headers['authorization'] || '';
   const token = auth.startsWith('Bearer ') ? auth.slice(7) : '';
-  return D.getSession(token) ? token : null;
+  if (!token) return null;
+  const sess = await D.getSession(token);
+  return sess ? token : null;
 }
 
 /* ------------------------- أدوات المسارات ------------------------- */
@@ -123,9 +125,11 @@ function maskUniversityId(id) {
   if (s.length <= 6) return s.slice(0, 4) + '••';
   return s.slice(0, 4) + '•••' + s.slice(-2);
 }
-function votingClosedReason() {
-  if (D.getSetting('voting_open') !== '1') return 'التصويت مغلق حالياً';
-  const dl = D.getSetting('voting_deadline');
+
+async function votingClosedReason() {
+  const s = await D.allSettings();
+  if (s.voting_open !== '1') return 'التصويت مغلق حالياً';
+  const dl = s.voting_deadline || '';
   if (dl && Date.now() > new Date(dl).getTime()) return 'انتهى موعد التصويت المعلن';
   return null;
 }
@@ -134,52 +138,35 @@ function votingClosedReason() {
    المسارات العامة
    ============================================================ */
 const routes = {
-  'GET /api/health': (req, res) => {
+  'GET /api/health': async (req, res) => {
+    await D.allSettings();
     sendJSON(res, 200, {
       status: 'ok',
-      version: '3.0.0',
+      version: '3.1.0',
+      storage: D.driverName,
       uptime: Math.round(process.uptime()),
       db: 'healthy',
       timestamp: new Date().toISOString()
     });
   },
 
-  'GET /api/config': (req, res) => {
-    const s = D.allSettings();
-    const dl = s.voting_deadline || '';
-    const deadlinePassed = dl ? Date.now() > new Date(dl).getTime() : false;
-    sendJSON(res, 200, {
-      election_title: s.election_title,
-      hero_title: s.hero_title,
-      hero_subtitle: s.hero_subtitle,
-      president_statement: s.president_statement || '',
-      voting_open: s.voting_open === '1' && !deadlinePassed,
-      nominations_open: s.nominations_open === '1',
-      results_public: s.results_public === '1',
-      voting_deadline: dl,
-      election_dates: s.election_dates,
-      footer_note: s.footer_note,
-      college_name: s.college_name || 'كلية دراسات الحاسوب',
-      university_name: s.university_name || 'جامعة إفريقيا العالمية',
-      association_name: s.association_name || 'جمعية الحاسوب',
-      banner_enabled: s.banner_enabled === '1',
-      banner_text: s.banner_text || '',
-      banner_level: s.banner_level || 'info',
-      allowed_batches: s.allowed_batches || 'ST20, ST21, ST22, ST23',
-      require_reason: s.require_reason !== '0',
-      require_oath: s.require_oath !== '0',
-      support_whatsapp: s.support_whatsapp || '',
-      support_email: s.support_email || ''
-    });
+  'GET /api/bootstrap': async (req, res) => {
+    const payload = await D.bootstrapPublic();
+    sendJSON(res, 200, payload);
   },
 
-  'GET /api/public-stats': (req, res) => sendJSON(res, 200, D.publicStats()),
+  'GET /api/config': async (req, res) => {
+    const s = await D.allSettings();
+    sendJSON(res, 200, D.buildPublicConfigPayload(s));
+  },
 
-  'GET /api/candidates': (req, res) => {
-    const list = D.listCandidates('approved').map((c) => ({
+  'GET /api/public-stats': async (req, res) => sendJSON(res, 200, await D.publicStats()),
+
+  'GET /api/candidates': async (req, res) => {
+    const list = (await D.listCandidates('approved')).map((c) => ({
       id: c.id,
       name: c.name,
-      university_id: maskUniversityId(c.university_id), // إخفاء جزئي للخصوصية
+      university_id: maskUniversityId(c.university_id),
       batch: c.batch,
       department: c.department,
       motto: c.motto || '',
@@ -190,36 +177,38 @@ const routes = {
     sendJSON(res, 200, { candidates: list });
   },
 
-  'GET /api/check-eligibility': (req, res) => {
+  'GET /api/check-eligibility': async (req, res) => {
     const ip = D.clientIp(req);
-    if (rateLimit('elig:' + ip, 30, 10 * 60 * 1000)) {
+    if (rateLimit('elig:' + ip, 120, 10 * 60 * 1000)) {
       return sendJSON(res, 429, { error: 'محاولات فحص كثيرة، انتظر قليلاً' });
     }
     const u = new URL(req.url, 'http://localhost');
     const idRaw = String(u.searchParams.get('id') || '').trim();
     if (!idRaw) return sendJSON(res, 400, { error: 'الرقم الجامعي مطلوب' });
-    const status = D.checkVoterEligibility(idRaw);
+    const status = await D.checkVoterEligibility(idRaw);
+    const allowedBatches = status.allowedBatches || (await D.getAllowedBatches());
     sendJSON(res, 200, {
       ok: true,
       ...status,
-      allowedBatches: D.getAllowedBatches()
+      allowedBatches
     });
   },
 
-  'GET /api/results': (req, res) => {
-    if (D.getSetting('results_public') !== '1' && !isAdmin(req)) {
+  'GET /api/results': async (req, res) => {
+    const pub = (await D.getSetting('results_public')) === '1';
+    if (!pub && !(await isAdmin(req))) {
       return sendJSON(res, 403, { error: 'النتائج لم تُعلن بعد' });
     }
-    sendJSON(res, 200, { results: D.resultsAggregate() });
+    sendJSON(res, 200, { results: await D.resultsAggregate() });
   },
 
-  'GET /api/verify': (req, res) => {
+  'GET /api/verify': async (req, res) => {
     const u = new URL(req.url, 'http://localhost');
     const code = String(u.searchParams.get('code') || '').trim();
     if (!code) return sendJSON(res, 400, { error: 'كود الإيصال مطلوب' });
-    const vote = D.getVoteByReceipt(code);
+    const vote = await D.getVoteByReceipt(code);
     if (!vote) return sendJSON(res, 404, { error: 'لم يُعثر على صوت مسجّل بهذا الإيصال' });
-    const sigValid = D.verifyReceiptSignature(vote);
+    const sigValid = await D.verifyReceiptSignature(vote);
     sendJSON(res, 200, {
       ok: true,
       receipt: vote.receipt,
@@ -237,7 +226,7 @@ const routes = {
     });
   },
 
-  'GET /api/message-status': (req, res) => {
+  'GET /api/message-status': async (req, res) => {
     const ip = D.clientIp(req);
     if (rateLimit('msgstat:' + ip, 25, 10 * 60 * 1000)) {
       return sendJSON(res, 429, { error: 'محاولات كثيرة، حاول بعد دقائق' });
@@ -245,7 +234,7 @@ const routes = {
     const u = new URL(req.url, 'http://localhost');
     const ref = String(u.searchParams.get('ref') || '').trim().toUpperCase();
     if (!ref) return sendJSON(res, 400, { error: 'كود المرجع مطلوب' });
-    const m = D.getMessageByRef(ref);
+    const m = await D.getMessageByRef(ref);
     if (!m) return sendJSON(res, 404, { error: 'لم يُعثر على رسالة أو بلاغ بهذا المرجع' });
     sendJSON(res, 200, {
       ok: true,
@@ -261,10 +250,10 @@ const routes = {
 
   /* ---------- الترشيح ---------- */
   'POST /api/nominate': async (req, res) => {
-    if (D.getSetting('nominations_open') !== '1')
+    if ((await D.getSetting('nominations_open')) !== '1')
       return sendJSON(res, 403, { error: 'الترشيح مغلق حالياً' });
     const ip = D.clientIp(req);
-    if (rateLimit('nom:' + ip, 10, 10 * 60 * 1000))
+    if (rateLimit('nom:' + ip, 40, 10 * 60 * 1000))
       return sendJSON(res, 429, { error: 'محاولات كثيرة، حاول بعد دقائق' });
 
     let b;
@@ -283,7 +272,7 @@ const routes = {
     const oath = b.oath === true || b.oath === 'true';
 
     if (name.length < 3) return sendJSON(res, 400, { error: 'اكتب اسمك الثلاثي كاملاً' });
-    if (!D.validId(uid))
+    if (!(await D.validId(uid)))
       return sendJSON(res, 400, { error: 'الرقم الجامعي غير صالح أو غير معتمد للترشيح' });
     if (!D.validPhone(phone))
       return sendJSON(res, 400, { error: 'رقم الواتساب غير صحيح (مثال: 0912345678 أو +249912345678)' });
@@ -294,21 +283,20 @@ const routes = {
     if (!oath)
       return sendJSON(res, 400, { error: 'يجب أداء القسم بالله بأنك ترشّح نفسك بأمانة وصدق' });
 
-    if (D.getCandidateByIdNumber(uid))
+    if (await D.getCandidateByIdNumber(uid))
       return sendJSON(res, 409, { error: 'هذا الرقم الجامعي مسجّل ترشيح مسبقاً' });
 
-    let id;
     try {
-      id = D.addCandidate({ name, university_id: uid, whatsapp: phone, department, motto,
+      await D.addCandidate({ name, university_id: uid, whatsapp: phone, department, motto,
         qualifications, experience, achievements }, req);
     } catch (e) {
       if (String(e.message || '').includes('UNIQUE'))
         return sendJSON(res, 409, { error: 'هذا الرقم الجامعي مسجّل ترشيح مسبقاً' });
       throw e;
     }
-    D.audit(uid, 'nominate', `ترشيح: ${name} | واتساب: ${phone} | قسم: ${department}`, req);
+    await D.audit(uid, 'nominate', `ترشيح: ${name} | واتساب: ${phone} | قسم: ${department}`, req);
 
-    const auto = D.getSetting('auto_approve') === '1';
+    const auto = (await D.getSetting('auto_approve')) === '1';
     sendJSON(res, 201, {
       ok: true,
       status: auto ? 'approved' : 'pending',
@@ -320,11 +308,11 @@ const routes = {
 
   /* ---------- التصويت ---------- */
   'POST /api/vote': async (req, res) => {
-    const closed = votingClosedReason();
+    const closed = await votingClosedReason();
     if (closed) return sendJSON(res, 403, { error: closed });
 
     const ip = D.clientIp(req);
-    if (rateLimit('vote:' + ip, 15, 10 * 60 * 1000))
+    if (rateLimit('vote:' + ip, 120, 10 * 60 * 1000))
       return sendJSON(res, 429, { error: 'محاولات كثيرة، حاول بعد دقائق' });
 
     let b;
@@ -337,32 +325,33 @@ const routes = {
     const candidateId = Number(b.candidate_id);
     const reason = D.cleanText(b.reason, 1500);
     const oath = b.oath === true || b.oath === 'true';
-    const reqReason = D.getSetting('require_reason') !== '0';
-    const reqOath = D.getSetting('require_oath') !== '0';
+
+    const s = await D.allSettings();
+    const reqReason = s.require_reason !== '0';
+    const reqOath = s.require_oath !== '0';
 
     if (voterName.length < 3) return sendJSON(res, 400, { error: 'اكتب اسمك كاملاً' });
-    if (!D.validId(uid))
+    if (!(await D.validId(uid)))
       return sendJSON(res, 400, { error: 'الرقم الجامعي غير صالح أو غير معتمد للاقتراع' });
     if (reqReason && reason.length < 5)
       return sendJSON(res, 400, { error: 'يرجى كتابة سبب اختيارك للمرشح بناءً على الكفاءة والبرنامج (5 أحرف على الأقل)' });
     if (reqOath && !oath) return sendJSON(res, 400, { error: 'يجب أداء القسم قبل التصويت' });
 
-    if (D.hasVoted(uid)) {
-      // يُسجَّل كمحاولة مشبوهة في سجل التدقيق لمراجعتها يدوياً
-      D.audit(uid, 'vote_duplicate_attempt',
+    if (await D.hasVoted(uid)) {
+      await D.audit(uid, 'vote_duplicate_attempt',
         `محاولة تصويت مكررة | المصوّت: ${voterName}`, req);
       return sendJSON(res, 409, { error: 'لقد قمت بالتصويت مسبقاً ولا يمكنك التصويت مرة أخرى' });
     }
 
-    const cand = D.getCandidate(candidateId);
+    const cand = await D.getCandidate(candidateId);
     if (!cand || cand.status !== 'approved')
       return sendJSON(res, 404, { error: 'المرشح غير موجود أو غير معتمد' });
 
     let vote;
     try {
-      vote = D.addVote({
+      vote = await D.addVote({
         candidate_id: cand.id, voter_name: voterName,
-        university_id: uid, batch: D.batchOf(uid),
+        university_id: uid, batch: await D.batchOf(uid),
         reason: reason || 'اختيار وفق الضوابط الدستورية المعتمدة'
       }, req);
     } catch (e) {
@@ -370,7 +359,7 @@ const routes = {
         return sendJSON(res, 409, { error: 'لقد قمت بالتصويت مسبقاً ولا يمكنك التصويت مرة أخرى' });
       throw e;
     }
-    D.audit(uid, 'vote',
+    await D.audit(uid, 'vote',
       `صوت لـ: ${cand.name} (رقم ${cand.id}) | المصوّت: ${voterName} | السبب: ${(reason || '—').slice(0, 100)} | إيصال: ${vote.receipt}`, req);
 
     sendJSON(res, 201, {
@@ -396,33 +385,33 @@ const routes = {
     const body = D.cleanText(b.body, 3000);
     if (name.length < 3 || body.length < 5)
       return sendJSON(res, 400, { error: 'اكتب اسمك ونص الرسالة' });
-    const ref = D.addMessage({ name, whatsapp: b.whatsapp, subject: b.subject, body }, req);
-    D.audit(name, 'message', `رسالة ${ref}: ${body.slice(0, 120)}`, req);
+    const ref = await D.addMessage({ name, whatsapp: b.whatsapp, subject: b.subject, body }, req);
+    await D.audit(name, 'message', `رسالة ${ref}: ${body.slice(0, 120)}`, req);
     sendJSON(res, 210, { ok: true, ref, message: 'تم إرسال رسالتك، احتفظ برقم المرجع لمتابعة الرد' });
   },
 
   /* ---------- دخول/خروج المدير ---------- */
   'POST /api/admin/login': async (req, res) => {
     const ip = D.clientIp(req);
-    if (rateLimit('login:' + ip, 6, 10 * 60 * 1000))
+    if (rateLimit('login:' + ip, 8, 10 * 60 * 1000))
       return sendJSON(res, 429, { error: 'محاولات دخول كثيرة، حاول بعد 10 دقائق' });
     let b;
     try { b = await readBody(req, 4 * 1024); } catch {
       return sendJSON(res, 400, { error: 'طلب غير صالح' });
     }
-    const stored = D.getSetting('admin_pass_hash');
+    const stored = await D.getSetting('admin_pass_hash');
     if (!D.verifyPassword(b.password || '', stored)) {
-      D.audit('غير معروف', 'admin_login_failed', 'محاولة دخول فاشلة', req);
+      await D.audit('غير معروف', 'admin_login_failed', 'محاولة دخول فاشلة', req);
       return sendJSON(res, 401, { error: 'كلمة المرور غير صحيحة' });
     }
-    const token = D.createSession(ip);
-    D.audit('المدير', 'admin_login', 'دخول ناجح للوحة التحكم', req);
+    const token = await D.createSession(ip);
+    await D.audit('المدير', 'admin_login', 'دخول ناجح للوحة التحكم', req);
     sendJSON(res, 200, { ok: true, token });
   },
 
-  'POST /api/admin/logout': (req, res) => {
+  'POST /api/admin/logout': async (req, res) => {
     const auth = req.headers['authorization'] || '';
-    D.deleteSession(auth.startsWith('Bearer ') ? auth.slice(7) : '');
+    await D.deleteSession(auth.startsWith('Bearer ') ? auth.slice(7) : '');
     sendJSON(res, 200, { ok: true });
   }
 };
@@ -431,25 +420,27 @@ const routes = {
    مسارات لوحة التحكم (توثيق إلزامي)
    ============================================================ */
 const adminRoutes = {
-  'GET /api/admin/me': (req, res) =>
-    sendJSON(res, 200, { ok: true, settings: D.safeSettings(), stats: D.stats() }),
+  'GET /api/admin/me': async (req, res) => {
+    const [settings, stats] = await Promise.all([D.safeSettings(), D.stats()]);
+    sendJSON(res, 200, { ok: true, settings, stats, storage: D.driverName });
+  },
 
   /* ---------- الأمان ---------- */
-  'GET /api/admin/security': (req, res) => {
-    const token = isAdmin(req);
-    sendJSON(res, 200, { ok: true, security: D.securityOverview(token) });
+  'GET /api/admin/security': async (req, res) => {
+    const token = await isAdmin(req);
+    sendJSON(res, 200, { ok: true, security: await D.securityOverview(token) });
   },
-  'POST /api/admin/sessions/revoke-others': (req, res) => {
-    const token = isAdmin(req);
-    const n = D.revokeOtherSessions(token);
-    D.audit('المدير', 'sessions_revoke_others', `إنهاء ${n} جلسة أخرى`, req);
+  'POST /api/admin/sessions/revoke-others': async (req, res) => {
+    const token = await isAdmin(req);
+    const n = await D.revokeOtherSessions(token);
+    await D.audit('المدير', 'sessions_revoke_others', `إنهاء ${n} جلسة أخرى`, req);
     sendJSON(res, 200, { ok: true, revoked: n });
   },
 
   /* ---------- المرشحون ---------- */
-  'GET /api/admin/candidates': (req, res, url) => {
+  'GET /api/admin/candidates': async (req, res, url) => {
     const status = url.searchParams.get('status') || 'all';
-    sendJSON(res, 200, { candidates: D.listCandidates(status) });
+    sendJSON(res, 200, { candidates: await D.listCandidates(status) });
   },
   'POST /api/admin/candidates': async (req, res) => {
     let b;
@@ -467,20 +458,27 @@ const adminRoutes = {
     const status = ['pending', 'approved', 'rejected'].includes(b.status) ? b.status : 'approved';
 
     if (name.length < 3) return sendJSON(res, 400, { error: 'اسم المرشح يجب أن لا يقل عن 3 أحرف' });
-    if (!D.validId(uid)) return sendJSON(res, 400, { error: 'الرقم الجامعي غير صالح أو خارج الدفعات المعتمدة' });
+    if (!(await D.validId(uid))) return sendJSON(res, 400, { error: 'الرقم الجامعي غير صالح أو خارج الدفعات المعتمدة' });
     if (!D.validPhone(phone)) return sendJSON(res, 400, { error: 'رقم الواتساب غير صالح' });
-    if (D.getCandidateByIdNumber(uid)) return sendJSON(res, 409, { error: 'هذا الرقم الجامعي مسجّل مسبقاً كمرشح' });
+    if (await D.getCandidateByIdNumber(uid)) return sendJSON(res, 409, { error: 'هذا الرقم الجامعي مسجّل مسبقاً كمرشح' });
 
-    const id = D.addCandidate(
-      { name, university_id: uid, whatsapp: phone, department, motto, qualifications, experience, achievements },
-      req,
-      status
-    );
-    D.audit('المدير', 'candidate_admin_add', `إضافة مرشح رسمياً: ${name} (${uid})`, req);
-    sendJSON(res, 201, { ok: true, id, candidate: D.getCandidate(id) });
+    let id;
+    try {
+      id = await D.addCandidate(
+        { name, university_id: uid, whatsapp: phone, department, motto, qualifications, experience, achievements },
+        req,
+        status
+      );
+    } catch (e) {
+      if (String(e.message || '').includes('UNIQUE'))
+        return sendJSON(res, 409, { error: 'هذا الرقم الجامعي مسجّل مسبقاً كمرشح' });
+      throw e;
+    }
+    await D.audit('المدير', 'candidate_admin_add', `إضافة مرشح رسمياً: ${name} (${uid})`, req);
+    sendJSON(res, 201, { ok: true, id, candidate: await D.getCandidate(id) });
   },
   'PATCH /api/admin/candidates/:id': async (req, res, url, params) => {
-    const c = D.getCandidate(params.id);
+    const c = await D.getCandidate(params.id);
     if (!c) return sendJSON(res, 404, { error: 'غير موجود' });
     let b;
     try { b = await readBody(req, 48 * 1024); } catch {
@@ -488,9 +486,8 @@ const adminRoutes = {
     }
     if (b.status && !['pending', 'approved', 'rejected'].includes(b.status))
       return sendJSON(res, 400, { error: 'حالة غير صالحة' });
-    // حماية سلامة النتائج: رفض مرشح له أصوات يخفي أصواتاً حقيقية — تأكيد قسري فقط
     if (b.status === 'rejected' && c.status !== 'rejected') {
-      const votes = D.candidateVoteCount(c.id);
+      const votes = await D.candidateVoteCount(c.id);
       if (votes > 0 && url.searchParams.get('force') !== '1') {
         return sendJSON(res, 409, {
           error: `لدى هذا المرشح ${votes} صوت مسجّل. رفضه سيخفي هذه الأصوات من النتائج — أكّد الرفض القسري.`,
@@ -499,17 +496,16 @@ const adminRoutes = {
         });
       }
     }
-    D.updateCandidate(params.id, b);
-    D.audit('المدير', 'candidate_update',
+    await D.updateCandidate(params.id, b);
+    await D.audit('المدير', 'candidate_update',
       `تعديل المرشح ${c.name} (${c.university_id}) → ${b.status || 'بيانات'}`, req);
-    sendJSON(res, 200, { ok: true, candidate: D.getCandidate(params.id) });
+    sendJSON(res, 200, { ok: true, candidate: await D.getCandidate(params.id) });
   },
-  'DELETE /api/admin/candidates/:id': (req, res, url, params) => {
-    const c = D.getCandidate(params.id);
+  'DELETE /api/admin/candidates/:id': async (req, res, url, params) => {
+    const c = await D.getCandidate(params.id);
     if (!c) return sendJSON(res, 404, { error: 'غير موجود' });
-    const votes = D.candidateVoteCount(c.id);
+    const votes = await D.candidateVoteCount(c.id);
     const force = url.searchParams.get('force') === '1';
-    // حماية سلامة النتائج: لا حذف صامت لمرشح له أصوات
     if (votes > 0 && !force) {
       return sendJSON(res, 409, {
         error: `لدى هذا المرشح ${votes} صوت مسجّل. الحذف سيغيّر النتائج — أكّد الحذف القسري.`,
@@ -517,56 +513,58 @@ const adminRoutes = {
         votes
       });
     }
-    D.deleteCandidate(c.id);
-    D.audit('المدير', 'candidate_delete',
+    await D.deleteCandidate(c.id);
+    await D.audit('المدير', 'candidate_delete',
       `حذف المرشح ${c.name} (${c.university_id})${votes ? ` — قسري مع ${votes} صوت` : ''}`, req);
     sendJSON(res, 200, { ok: true, forced: votes > 0 });
   },
 
   /* ---------- الأصوات ---------- */
-  'GET /api/admin/votes': (req, res) =>
-    sendJSON(res, 200, { votes: D.listVotes(), results: D.resultsAggregate() }),
-  'DELETE /api/admin/votes/:id': (req, res, url, params) => {
-    const v = D.getVote(params.id);
+  'GET /api/admin/votes': async (req, res) => {
+    const [votes, results] = await Promise.all([D.listVotes(), D.resultsAggregate()]);
+    sendJSON(res, 200, { votes, results });
+  },
+  'DELETE /api/admin/votes/:id': async (req, res, url, params) => {
+    const v = await D.getVote(params.id);
     if (!v) return sendJSON(res, 404, { error: 'غير موجود' });
-    D.deleteVote(params.id);
-    D.audit('المدير', 'vote_delete',
+    await D.deleteVote(params.id);
+    await D.audit('المدير', 'vote_delete',
       `إبطال صوت ${v.university_id} (المصوّت: ${v.voter_name})`, req);
     sendJSON(res, 200, { ok: true });
   },
-  'DELETE /api/admin/votes': (req, res) => {
-    const n = D.clearVotes();
-    D.audit('المدير', 'votes_clear', `مسح جميع الأصوات (${n} صوت)`, req);
+  'DELETE /api/admin/votes': async (req, res) => {
+    const n = await D.clearVotes();
+    await D.audit('المدير', 'votes_clear', `مسح جميع الأصوات (${n} صوت)`, req);
     sendJSON(res, 200, { ok: true, cleared: n });
   },
 
   /* ---------- الرسائل ---------- */
-  'GET /api/admin/messages': (req, res) =>
-    sendJSON(res, 200, { messages: D.listMessages() }),
+  'GET /api/admin/messages': async (req, res) =>
+    sendJSON(res, 200, { messages: await D.listMessages() }),
   'PATCH /api/admin/messages/:id': async (req, res, url, params) => {
     let b;
     try { b = await readBody(req, 16 * 1024); } catch {
       return sendJSON(res, 400, { error: 'طلب غير صالح' });
     }
-    if (!D.updateMessage(params.id, b)) return sendJSON(res, 404, { error: 'غير موجود' });
-    D.audit('المدير', 'message_update', `تحديث الرسالة #${params.id} → ${b.status || 'رد'}`, req);
+    if (!(await D.updateMessage(params.id, b))) return sendJSON(res, 404, { error: 'غير موجود' });
+    await D.audit('المدير', 'message_update', `تحديث الرسالة #${params.id} → ${b.status || 'رد'}`, req);
     sendJSON(res, 200, { ok: true });
   },
-  'DELETE /api/admin/messages/:id': (req, res, url, params) => {
-    if (!D.deleteMessage(params.id)) return sendJSON(res, 404, { error: 'غير موجود' });
-    D.audit('المدير', 'message_delete', `حذف الرسالة #${params.id}`, req);
+  'DELETE /api/admin/messages/:id': async (req, res, url, params) => {
+    if (!(await D.deleteMessage(params.id))) return sendJSON(res, 404, { error: 'غير موجود' });
+    await D.audit('المدير', 'message_delete', `حذف الرسالة #${params.id}`, req);
     sendJSON(res, 200, { ok: true });
   },
 
   /* ---------- سجل / إحصاءات ---------- */
-  'GET /api/admin/audit': (req, res, url) => {
+  'GET /api/admin/audit': async (req, res, url) => {
     const limit = url.searchParams.get('limit') || 300;
-    sendJSON(res, 200, { log: D.listAudit(limit) });
+    sendJSON(res, 200, { log: await D.listAudit(limit) });
   },
-  'GET /api/admin/stats': (req, res) => sendJSON(res, 200, D.stats()),
-  'GET /api/admin/results': (req, res) => sendJSON(res, 200, { results: D.resultsAggregate() }),
+  'GET /api/admin/stats': async (req, res) => sendJSON(res, 200, await D.stats()),
+  'GET /api/admin/results': async (req, res) => sendJSON(res, 200, { results: await D.resultsAggregate() }),
 
-  /* ---------- الإعدادات ---------- */
+  /* ---------- الإعدادات (تحقق + تطبيع + حفظ ذري) ---------- */
   'PUT /api/admin/settings': async (req, res) => {
     let b;
     try { b = await readBody(req, 32 * 1024); } catch {
@@ -581,7 +579,14 @@ const adminRoutes = {
       'allowed_batches', 'require_reason', 'require_oath',
       'support_whatsapp', 'support_email'
     ];
+    const boolKeys = new Set([
+      'voting_open', 'nominations_open', 'results_public', 'auto_approve',
+      'banner_enabled', 'require_reason', 'require_oath'
+    ]);
+    const current = await D.allSettings();
+    const patch = {};
     const changed = [];
+
     for (const k of allowed) {
       if (b[k] === undefined) continue;
       let nextVal;
@@ -590,129 +595,101 @@ const adminRoutes = {
         if (raw && isNaN(new Date(raw).getTime()))
           return sendJSON(res, 400, { error: 'موعد إغلاق التصويت غير صالح' });
         nextVal = raw ? new Date(raw).toISOString() : '';
+      } else if (boolKeys.has(k)) {
+        nextVal = (b[k] === true || b[k] === 1 || b[k] === '1' || b[k] === 'true') ? '1' : '0';
+      } else if (k === 'banner_level') {
+        nextVal = ['info', 'warning', 'danger'].includes(b[k]) ? b[k] : 'info';
+      } else if (k === 'allowed_batches') {
+        nextVal = D.formatBatchesString(b[k]);
+      } else if (k === 'support_email') {
+        nextVal = D.cleanText(b[k], 80);
+        if (nextVal && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(nextVal))
+          return sendJSON(res, 400, { error: 'صيغة البريد الإلكتروني غير صالحة' });
+      } else if (k === 'support_whatsapp') {
+        nextVal = D.normalizePhone(b[k]);
+        if (nextVal && !D.validPhone(nextVal))
+          return sendJSON(res, 400, { error: 'رقم واتساب اللجنة غير صالح (9 إلى 15 رقماً)' });
       } else {
-        nextVal = String(b[k]);
+        nextVal = D.cleanText(b[k], 1500);
       }
-      const prevVal = D.getSetting(k);
-      if (nextVal !== prevVal) {
-        D.setSetting(k, nextVal);
+
+      if (nextVal !== current[k]) {
+        patch[k] = nextVal;
         changed.push(k);
       }
     }
-    if (changed.length)
-      D.audit('المدير', 'settings_update', `تعديل الإعدادات: ${changed.join(', ')}`, req);
-    sendJSON(res, 200, { ok: true, settings: D.safeSettings() });
+
+    if (changed.length) {
+      await D.setSettingsBulk(patch);
+      await D.audit('المدير', 'settings_update', `تعديل الإعدادات: ${changed.join(', ')}`, req);
+    }
+    sendJSON(res, 200, { ok: true, changed, settings: await D.safeSettings() });
   },
+
   'POST /api/admin/change-password': async (req, res) => {
     let b;
     try { b = await readBody(req, 4 * 1024); } catch {
       return sendJSON(res, 400, { error: 'طلب غير صالح' });
     }
-    const stored = D.getSetting('admin_pass_hash');
+    const stored = await D.getSetting('admin_pass_hash');
     if (!D.verifyPassword(b.old_password || '', stored))
       return sendJSON(res, 401, { error: 'كلمة المرور الحالية غير صحيحة' });
     const np = String(b.new_password || '');
     if (np.length < 8) return sendJSON(res, 400, { error: 'كلمة المرور الجديدة 8 أحرف على الأقل' });
     if (D.verifyPassword(np, stored))
       return sendJSON(res, 400, { error: 'كلمة المرور الجديدة مطابقة للحالية' });
-    D.setSetting('admin_pass_hash', D.hashPassword(np));
-    // إنهاء كل الجلسات الأخرى بعد تغيير كلمة المرور (حماية إضافية)
-    const token = isAdmin(req);
-    const revoked = D.revokeOtherSessions(token);
-    D.audit('المدير', 'password_change', `تغيير كلمة مرور اللوحة — إنهاء ${revoked} جلسة أخرى`, req);
+    await D.setSetting('admin_pass_hash', D.hashPassword(np));
+    const token = await isAdmin(req);
+    const revoked = await D.revokeOtherSessions(token);
+    await D.audit('المدير', 'password_change', `تغيير كلمة مرور اللوحة — إنهاء ${revoked} جلسة أخرى`, req);
     sendJSON(res, 200, { ok: true, revoked, message: 'تم تغيير كلمة المرور وإنهاء الجلسات الأخرى' });
   },
 
   /* ---------- تصدير CSV ---------- */
-  'GET /api/admin/export': (req, res, url) => {
+  'GET /api/admin/export': async (req, res, url) => {
     const type = url.searchParams.get('type');
-    // حماية من CSV Injection: تعقيم أي خلية تبدأ بمحارف خطرة في Excel
     const esc = (v) => {
       let s = String(v == null ? '' : v);
       if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
       return `"${s.replace(/"/g, '""')}"`;
     };
-    let rows = [];
+    const rows = [];
     let name = 'export';
 
     if (type === 'candidates') {
       rows.push([
-        'المعرف الرقمي',
-        'الاسم الكامل للمرشح',
-        'الرقم الجامعي',
-        'الدفعة الأكاديمية',
-        'رقم الواتساب',
-        'القسم والتخصص الأكاديمي',
-        'الشعار الانتخابي',
-        'المؤهلات والكفاءة',
-        'الخبرات السابقة',
-        'الإنجازات والرؤية',
-        'الأصوات الحالية',
-        'القسم الشرعي بالأمانة',
-        'حالة الاعتماد الرسمية',
-        'بيانات الجهاز والمتصفح',
-        'عنوان IP الموثق',
-        'تاريخ وساعة تقديم الترشح'
+        'المعرف الرقمي', 'الاسم الكامل للمرشح', 'الرقم الجامعي', 'الدفعة الأكاديمية',
+        'رقم الواتساب', 'القسم والتخصص الأكاديمي', 'الشعار الانتخابي', 'المؤهلات والكفاءة',
+        'الخبرات السابقة', 'الإنجازات والرؤية', 'الأصوات الحالية', 'القسم الشرعي بالأمانة',
+        'حالة الاعتماد الرسمية', 'بيانات الجهاز والمتصفح', 'عنوان IP الموثق', 'تاريخ وساعة تقديم الترشح'
       ]);
-      for (const c of D.listCandidates('all'))
+      for (const c of await D.listCandidates('all'))
         rows.push([
-          c.id,
-          c.name,
-          c.university_id,
-          c.batch,
-          c.whatsapp,
-          c.department,
-          c.motto || '',
-          c.qualifications,
-          c.experience,
-          c.achievements,
-          c.vote_count || 0,
+          c.id, c.name, c.university_id, c.batch, c.whatsapp, c.department, c.motto || '',
+          c.qualifications, c.experience, c.achievements, c.vote_count || 0,
           'أقسم بالله العظيم (مؤدّى)',
           c.status === 'approved' ? 'معتمد رسمياً' : (c.status === 'rejected' ? 'مرفوض' : 'بانتظار المراجعة'),
-          c.device ? c.device.summary : c.user_agent,
-          c.ip,
-          c.created_at
+          c.device ? c.device.summary : c.user_agent, c.ip, c.created_at
         ]);
       name = 'candidates';
-      D.audit('المدير', 'export_candidates', `تصدير بيانات المرشحين (${rows.length - 1} سجل)`, req);
+      await D.audit('المدير', 'export_candidates', `تصدير بيانات المرشحين (${rows.length - 1} سجل)`, req);
     } else if (type === 'votes') {
       rows.push([
-        'رقم السجل',
-        'رمز الإيصال المشفر',
-        'التوقيع الرقمي HMAC',
-        'اسم الناخب',
-        'الرقم الجامعي للناخب',
-        'الدفعة الأكاديمية',
-        'المرشح الرئاسي المختار',
-        'الرقم الجامعي للمرشح',
-        'سبب ومعيار الاختيار',
-        'القسم الشرعي بالأمانة',
-        'بيانات الجهاز والمتصفح',
-        'عنوان IP الموثق',
-        'عدد الأصوات من عنوان IP',
-        'تاريخ وساعة الاقتراع'
+        'رقم السجل', 'رمز الإيصال المشفر', 'التوقيع الرقمي HMAC', 'اسم الناخب',
+        'الرقم الجامعي للناخب', 'الدفعة الأكاديمية', 'المرشح الرئاسي المختار',
+        'الرقم الجامعي للمرشح', 'سبب ومعيار الاختيار', 'القسم الشرعي بالأمانة',
+        'بيانات الجهاز والمتصفح', 'عنوان IP الموثق', 'عدد الأصوات من عنوان IP', 'تاريخ وساعة الاقتراع'
       ]);
-      for (const v of D.listVotes())
+      for (const v of await D.listVotes())
         rows.push([
-          v.id,
-          v.receipt,
-          v.sig || '',
-          v.voter_name,
-          v.university_id,
-          v.batch,
-          v.candidate_name,
-          v.candidate_uid,
-          v.reason || '',
-          'أقسم بالله العظيم (مؤدّى)',
-          v.device ? v.device.summary : v.user_agent,
-          v.ip,
-          v.ip_count,
-          v.created_at
+          v.id, v.receipt, v.sig || '', v.voter_name, v.university_id, v.batch,
+          v.candidate_name, v.candidate_uid, v.reason || '', 'أقسم بالله العظيم (مؤدّى)',
+          v.device ? v.device.summary : v.user_agent, v.ip, v.ip_count, v.created_at
         ]);
       name = 'votes';
-      D.audit('المدير', 'export_votes', `تصدير بيانات المصوتين (${rows.length - 1} سجل)`, req);
+      await D.audit('المدير', 'export_votes', `تصدير بيانات المصوتين (${rows.length - 1} سجل)`, req);
     } else if (type === 'results') {
-      const r = D.resultsAggregate();
+      const r = await D.resultsAggregate();
       rows.push(['الترتيب', 'اسم المرشح الرئاسي', 'الدفعة', 'التخصص الأكاديمي', 'عدد الأصوات المعتمدة', 'النسبة المئوية']);
       for (const c of r.candidates)
         rows.push([c.rank, c.name, c.batch, c.department, c.votes, c.percent + '%']);
@@ -725,15 +702,15 @@ const adminRoutes = {
       rows.push(['الدفعة', 'عدد الأصوات']);
       for (const b of r.byBatch) rows.push([b.batch, b.votes]);
       name = 'results';
-      D.audit('المدير', 'export_results', 'تصدير النتائج الرسمية', req);
+      await D.audit('المدير', 'export_results', 'تصدير النتائج الرسمية', req);
     } else if (type === 'messages') {
       rows.push(['المعرف', 'كود المرجع', 'الاسم', 'رقم الواتساب', 'الموضوع', 'نص الرسالة', 'الحالة', 'الرد الرئاسي', 'عنوان IP', 'تاريخ الإرسال', 'تاريخ الرد']);
-      for (const m of D.listMessages())
+      for (const m of await D.listMessages())
         rows.push([m.id, m.ref, m.name, m.whatsapp, m.subject, m.body, m.status === 'replied' ? 'تم الرد' : 'جديدة', m.reply || '', m.ip, m.created_at, m.replied_at || '']);
       name = 'messages';
     } else if (type === 'audit') {
       rows.push(['المعرف', 'المنفذ', 'نوع الإجراء', 'التفاصيل', 'عنوان IP', 'المتصفح والنظام', 'التاريخ والوقت']);
-      for (const a of D.listAudit(1000))
+      for (const a of await D.listAudit(1000))
         rows.push([a.id, a.actor, a.action, a.detail, a.ip, a.user_agent, a.created_at]);
       name = 'audit';
     } else {
@@ -790,11 +767,9 @@ const MIME = {
   '.webmanifest': 'application/manifest+json'
 };
 
-/* المسار الرئاسي السري المعزول (صعب التخمين والتتبع) */
 const PRESIDENT_SECRET_PATH = process.env.ADMIN_PATH || '/csa-admin-panel';
 
 function serveStatic(req, res, pathname) {
-  // حجب وإلغاء مسار /admin أو /admin.html تماماً وإعادتهما كـ 404
   if (pathname === '/admin' || pathname === '/admin.html' || pathname.startsWith('/views')) {
     res.writeHead(404, { 'Content-Type': 'text/html; charset=utf-8' });
     res.end('<h1>404 – الصفحة غير موجودة</h1>');
@@ -831,10 +806,8 @@ function serveStatic(req, res, pathname) {
       return;
     }
     const ext = path.extname(filePath).toLowerCase();
-    // HTML/JS/CSS: منع التخزين المؤقت لضمان تحميل أحدث نسخة وتطبيق المتغيرات فوراً
     const fresh = ['.html', '.js', '.css', '.webmanifest', '.json'].includes(ext);
     const cache = fresh ? 'no-store, no-cache, must-revalidate, max-age=0' : 'public, max-age=86400';
-    if (rel === '/admin.html') res.setHeader('X-Robots-Tag', 'noindex, nofollow');
     res.writeHead(200, {
       'Content-Type': MIME[ext] || 'application/octet-stream',
       'Cache-Control': cache,
@@ -865,22 +838,18 @@ const server = http.createServer(async (req, res) => {
 
   try {
     if (pathname.startsWith('/api/')) {
-      // ---------- منع CSRF: الطلبات المعدِّلة JSON فقط ----------
       if (MUTATING.has(req.method)) {
         const ct = String(req.headers['content-type'] || '').toLowerCase();
         if (!ct.includes('application/json'))
           return sendJSON(res, 415, { error: 'نوع المحتوى يجب أن يكون application/json' });
-        // حد عام لكل IP ضد إغراق الواجهات
-        if (rateLimit('api:' + D.clientIp(req), 150, 10 * 60 * 1000))
+        if (rateLimit('api:' + D.clientIp(req), 400, 10 * 60 * 1000))
           return sendJSON(res, 429, { error: 'طلبات كثيرة جداً، حاول لاحقاً' });
       }
 
-      // ---------- توثيق مسارات المدير ----------
       if (pathname.startsWith('/api/admin/') && pathname !== '/api/admin/login') {
-        if (!isAdmin(req)) return sendJSON(res, 401, { error: 'يجب تسجيل الدخول' });
+        if (!(await isAdmin(req))) return sendJSON(res, 401, { error: 'يجب تسجيل الدخول' });
       }
 
-      // login/logout في routes العامة، والباقي في adminRoutes
       const isAuthRoute = pathname === '/api/admin/login' || pathname === '/api/admin/logout';
       const table = pathname.startsWith('/api/admin/') && !isAuthRoute ? adminRoutes : routes;
       const m = matchRoute(table, req.method, pathname);
@@ -927,12 +896,10 @@ process.on('SIGINT', () => gracefulShutdown('SIGINT'));
 server.listen(PORT, HOST, () => {
   console.log('');
   console.log('  ┌────────────────────────────────────────────────┐');
-  console.log('  │  جمعية الحاسوب – IUA | منصة الانتخابات v3.0     │');
+  console.log('  │  جمعية الحاسوب – IUA | منصة الانتخابات v3.1     │');
   console.log('  └────────────────────────────────────────────────┘');
+  console.log(`  ✔ التخزين      : ${D.driverName}`);
   console.log(`  ✔ الموقع       : http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}`);
   console.log(`  ✔ الرابط السري : http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}${PRESIDENT_SECRET_PATH}`);
-  console.log(`  ✔ كلمة المرور  : ${process.env.ADMIN_PASSWORD ? 'محددة عبر متغيرات البيئة' : 'راجع ملف .env لتحديد كلمة المرور'}`);
-  console.log('  🔒 جلسات مشفّرة · رؤوس حماية CSP · منع CSRF · تدقيق كامل');
-  console.log('  (غيّر كلمة المرور بعد أول دخول من الإعدادات)');
   console.log('');
 });

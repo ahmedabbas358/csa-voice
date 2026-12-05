@@ -50,9 +50,10 @@ const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 function allowedBatchesList() {
-  return String(CFG.allowed_batches || 'ST20, ST21, ST22, ST23')
-    .split(',')
-    .map(s => s.trim().toUpperCase())
+  const raw = CFG.allowed_batches == null ? 'ST19, ST20, ST21, ST22, ST23, ST24, ST25, ST26' : CFG.allowed_batches;
+  return String(raw)
+    .split(/[,،;\s\n]+/)
+    .map(s => s.trim().toUpperCase().replace(/[^A-Z0-9_\-*]/g, ''))
     .filter(Boolean);
 }
 
@@ -62,16 +63,18 @@ function isValidId(raw) {
   if (!/^[A-Z0-9_\-\.]{5,28}$/i.test(id)) return false;
   const batches = allowedBatchesList();
   if (batches.length === 0) return true;
+  if (batches.includes('*') || batches.includes('ALL')) return /^ST\d{2}/.test(id) || /^[A-Z]{2,4}\d{2}/.test(id);
   return batches.some(b => id.startsWith(b));
 }
 
 function detectBatch(raw) {
   const id = normId(raw);
-  const batches = allowedBatchesList().slice().sort((a, b) => b.length - a.length);
+  const batches = allowedBatchesList().filter(b => b !== '*' && b !== 'ALL').slice().sort((a, b) => b.length - a.length);
   for (const b of batches) {
     if (id.startsWith(b)) return b;
   }
-  return id.slice(0, 4);
+  const m = id.match(/^([A-Z]{2,4}\d{2})/);
+  return m ? m[1] : id.slice(0, 4);
 }
 
 function renderQrHtml(code, size = 112) {
@@ -204,14 +207,17 @@ revealCheck();
    الإعدادات العامة والهوية والعدّ التنازلي
    ============================================================ */
 let cdTimer = null;
+let cdExpiredNotified = false;
 
 function startCountdown(iso) {
   const el = $('#voteCountdown');
   const heroCd = $('#heroCountdown');
   const heroVal = $('#heroCountdownVal');
   if (!iso) {
+    cdExpiredNotified = false;
     if (el) el.hidden = true;
     if (heroCd) heroCd.hidden = true;
+    if (cdTimer) { clearInterval(cdTimer); cdTimer = null; }
     return;
   }
   const end = new Date(iso).getTime();
@@ -229,9 +235,16 @@ function startCountdown(iso) {
       if (el) { el.classList.add('danger'); el.innerHTML = '⛔ انتهى موعد التصويت الرسمي المعلن'; }
       if (heroCd) heroCd.classList.add('danger');
       if (heroVal) heroVal.textContent = 'مغلق';
-      if (cdTimer) clearInterval(cdTimer);
+      if (cdTimer) { clearInterval(cdTimer); cdTimer = null; }
+      if (!cdExpiredNotified) {
+        cdExpiredNotified = true;
+        CFG.voting_open = false;
+        CFG.deadline_passed = true;
+        syncVoteGateState();
+      }
       return;
     }
+    cdExpiredNotified = false;
     const d = Math.floor(diff / 86400000);
     const h = Math.floor((diff % 86400000) / 3600000);
     const m = Math.floor((diff % 3600000) / 60000);
@@ -270,102 +283,141 @@ function updateDynamicVoteRulesUI() {
   }
 }
 
+function applyConfigObject(cfgData, { skipResultsReload = false } = {}) {
+  CFG = cfgData || {};
+  if (CFG.election_title) document.title = CFG.election_title;
+
+  const assocName = CFG.association_name || 'جمعية الحاسوب';
+  const colName = CFG.college_name || 'كلية دراسات الحاسوب';
+  const univName = CFG.university_name || 'جامعة إفريقيا العالمية';
+
+  if ($('#heroTitle')) {
+    const title = CFG.hero_title || 'انتخاب رئيس جمعية الحاسوب';
+    $('#heroTitle').innerHTML = `${esc(title)}<br><span class="hero-brand-accent">${esc(colName)} · ${esc(univName)}</span>`;
+  }
+  if ($('#heroAvatarWrap')) $('#heroAvatarWrap').title = assocName;
+  if (CFG.hero_subtitle != null && $('#heroSubtitle')) $('#heroSubtitle').textContent = CFG.hero_subtitle;
+
+  $$('.brand-title').forEach(el => { el.textContent = assocName; });
+  $$('.brand-sub').forEach(el => { el.textContent = `${colName} · ${univName}`; });
+
+  if ($('#certUnivName')) $('#certUnivName').textContent = 'جمهورية السودان · ' + univName;
+  if ($('#certColName')) $('#certColName').textContent = colName + ' – أمانة الشؤون العلمية والطلابية';
+  if ($('#certElecDates')) $('#certElecDates').textContent = (CFG.election_title || 'انتخابات رئاسة جمعية الحاسوب') + (CFG.election_dates ? ' – ' + CFG.election_dates : '');
+
+  if (CFG.election_dates != null && $('#pillDates')) $('#pillDates').textContent = CFG.election_dates || 'الدورة الانتخابية الرسمية';
+  if (CFG.president_statement != null && $('#presStatementFull')) $('#presStatementFull').textContent = `«${CFG.president_statement}»`;
+  if ($('#footNote')) {
+    $('#footNote').textContent = CFG.footer_note || `${assocName} – ${colName}، ${univName}. المنصة التقنية الرسمية للاقتراع الرئاسي المشفّر.`;
+  }
+  if ($('#footerEditionText')) {
+    $('#footerEditionText').textContent = `${CFG.election_title || ('المنصة الرسمية المعتمدة لانتخاب رئيس ' + assocName)} · الإصدار 3.1`;
+  }
+
+  const batches = allowedBatchesList();
+  const sampleBatch = batches[0] || 'ST21';
+  if ($('#voteId')) $('#voteId').placeholder = `${sampleBatch}XXXXX`;
+  if ($('#nomId')) $('#nomId').placeholder = `${sampleBatch}XXXXX`;
+  if ($('#allowedBatchesHint')) {
+    $('#allowedBatchesHint').textContent = batches.join(' · ') || 'جميع الأرقام الجامعية الصالحة';
+  }
+  updateIdBadge('voteId', 'voteIdBadge');
+  updateIdBadge('nomId', 'nomIdBadge');
+
+  $('#ph-nom')?.classList.toggle('on', !!CFG.nominations_open);
+  $('#ph-rev')?.classList.toggle('on', !!(PUBLIC_STATS.candidates > 0 || CFG.nominations_open || CFG.voting_open || CFG.results_public));
+  $('#ph-vote')?.classList.toggle('on', !!CFG.voting_open);
+  $('#ph-res')?.classList.toggle('on', !!CFG.results_public);
+
+  const liveTag = $('#teleLiveTag');
+  if (liveTag) {
+    if (CFG.results_public) liveTag.textContent = 'النتائج معلنة';
+    else if (CFG.voting_open) liveTag.textContent = 'الصندوق مفتوح';
+    else if (CFG.nominations_open) liveTag.textContent = 'الترشيح متاح';
+    else liveTag.textContent = 'مغلق / قيد المراجعة';
+  }
+
+  if ($('#nomModeHint')) {
+    $('#nomModeHint').textContent = CFG.auto_approve
+      ? 'الاعتماد التلقائي مفعّل: يُدرج ملفك مباشرة في قائمة المرشحين بعد استيفاء الشروط.'
+      : 'تتم مراجعة وتدقيق معايير الأهلية قبل الاعتماد في قائمة المرشحين.';
+  }
+
+  // شريط الإعلانات العاجلة مع احترام إغلاق المستخدم لنفس الإعلان فقط
+  const banner = $('#urgentBanner');
+  if (banner) {
+    const isBannerOn = CFG.banner_enabled === '1' || CFG.banner_enabled === 1 || CFG.banner_enabled === true;
+    const bannerSig = `${CFG.banner_level || 'info'}:${CFG.banner_text || ''}`;
+    let dismissedSig = '';
+    try { dismissedSig = sessionStorage.getItem('csa_banner_dismissed') || ''; } catch {}
+    if (isBannerOn && CFG.banner_text && dismissedSig !== bannerSig) {
+      banner.style.display = 'block';
+      banner.dataset.sig = bannerSig;
+      if ($('#urgentBannerText')) $('#urgentBannerText').textContent = CFG.banner_text;
+      banner.className = 'app-urgent-banner banner-' + (CFG.banner_level || 'info');
+    } else {
+      banner.style.display = 'none';
+    }
+  }
+
+  // قنوات الدعم مع إخفاء أي قناة يتركها المشرف فارغة
+  const waLink = $('#supportWaLink');
+  const mailLink = $('#supportMailLink');
+  const hasWa = !!(CFG.support_whatsapp && String(CFG.support_whatsapp).trim());
+  const hasMail = !!(CFG.support_email && String(CFG.support_email).trim());
+  if (waLink) {
+    if (hasWa) {
+      const cleanWa = String(CFG.support_whatsapp).replace(/[^\d+]/g, '');
+      waLink.style.display = '';
+      waLink.href = `https://wa.me/${cleanWa.replace('+', '')}?text=${encodeURIComponent(`السلام عليكم، استفسار بخصوص انتخابات ${assocName}`)}`;
+      if ($('#supportWaText')) $('#supportWaText').textContent = CFG.support_whatsapp;
+    } else {
+      waLink.style.display = 'none';
+    }
+  }
+  if (mailLink) {
+    if (hasMail) {
+      mailLink.style.display = '';
+      mailLink.href = `mailto:${CFG.support_email}`;
+      if ($('#supportMailText')) $('#supportMailText').textContent = CFG.support_email;
+    } else {
+      mailLink.style.display = 'none';
+    }
+  }
+  if ($('#contactSupportRow')) {
+    $('#contactSupportRow').style.display = (hasWa || hasMail) ? '' : 'none';
+  }
+
+  updateDynamicVoteRulesUI();
+  renderCandidateChips();
+
+  // بوابة الترشيح غير الإتلافية
+  const nomNotice = $('#nominateLockedNotice');
+  const nomForm = $('#nominateForm');
+  const nomSuccess = $('#nominateSuccessContainer');
+  const nomMsgEl = $('#nominateLockedMsg');
+  const isNomSuccessOpen = nomSuccess && nomSuccess.style.display === 'block';
+  if (nomNotice && nomForm && !isNomSuccessOpen) {
+    if (!CFG.nominations_open) {
+      nomNotice.style.display = 'block';
+      nomForm.style.display = 'none';
+      if (nomMsgEl) nomMsgEl.textContent = `تم إغلاق باب الترشيح من إدارة ${assocName}.`;
+    } else {
+      nomNotice.style.display = 'none';
+      nomForm.style.display = '';
+    }
+  }
+
+  syncVoteGateState();
+  startCountdown(CFG.voting_deadline);
+  checkVoteBtn();
+  if (!skipResultsReload) loadResults();
+}
+
 async function loadConfig() {
   try {
-    CFG = await api('/api/config');
-    if (CFG.election_title) document.title = CFG.election_title;
-
-    const assocName = CFG.association_name || 'جمعية الحاسوب';
-    const colName = CFG.college_name || 'كلية دراسات الحاسوب';
-    const univName = CFG.university_name || 'جامعة إفريقيا العالمية';
-
-    if ($('#heroTitle')) {
-      const title = CFG.hero_title || 'انتخاب رئيس جمعية الحاسوب';
-      $('#heroTitle').innerHTML = `${esc(title)}<br><span class="hero-brand-accent">${esc(colName)} · ${esc(univName)}</span>`;
-    }
-    if (CFG.hero_subtitle && $('#heroSubtitle')) $('#heroSubtitle').textContent = CFG.hero_subtitle;
-
-    $$('.brand-title').forEach(el => el.textContent = assocName);
-    $$('.brand-sub').forEach(el => el.textContent = `${colName} · ${univName}`);
-
-    if ($('#certUnivName')) $('#certUnivName').textContent = 'جمهورية السودان · ' + univName;
-    if ($('#certColName')) $('#certColName').textContent = colName + ' – أمانة الشؤون العلمية والطلابية';
-    if ($('#certElecDates')) $('#certElecDates').textContent = (CFG.election_title || 'انتخابات رئاسة جمعية الحاسوب') + (CFG.election_dates ? ' – ' + CFG.election_dates : '');
-
-    if (CFG.election_dates && $('#pillDates')) $('#pillDates').textContent = CFG.election_dates;
-    if (CFG.president_statement && $('#presStatementFull')) $('#presStatementFull').textContent = `«${CFG.president_statement}»`;
-    if ($('#footNote')) {
-      $('#footNote').textContent = CFG.footer_note || `${assocName} – ${colName}، ${univName}. المنصة التقنية الرسمية للاقتراع الرئاسي المشفّر.`;
-    }
-
-    // تحديث شريط الدفعات المسموحة في نموذج الاقتراع وإعادة فحص الحقول
-    if ($('#allowedBatchesHint')) {
-      $('#allowedBatchesHint').textContent = allowedBatchesList().join(' · ') || 'جميع الدفعات المعتمدة';
-    }
-    updateIdBadge('voteId', 'voteIdBadge');
-    updateIdBadge('nomId', 'nomIdBadge');
-
-    // تحديث شريط المراحل في الهيرو
-    $('#ph-nom')?.classList.toggle('on', !!CFG.nominations_open);
-    $('#ph-rev')?.classList.add('on');
-    $('#ph-vote')?.classList.toggle('on', !!CFG.voting_open);
-    $('#ph-res')?.classList.toggle('on', !!CFG.results_public);
-
-    const liveTag = $('#teleLiveTag');
-    if (liveTag) {
-      if (CFG.results_public) liveTag.textContent = 'النتائج معلنة';
-      else if (CFG.voting_open) liveTag.textContent = 'الصندوق مفتوح';
-      else if (CFG.nominations_open) liveTag.textContent = 'الترشيح متاح';
-      else liveTag.textContent = 'قيد المراجعة';
-    }
-
-    // شريط الإعلانات العاجلة
-    const banner = $('#urgentBanner');
-    if (banner) {
-      const isBannerOn = CFG.banner_enabled === '1' || CFG.banner_enabled === 1 || CFG.banner_enabled === true;
-      if (isBannerOn && CFG.banner_text) {
-        banner.style.display = 'block';
-        if ($('#urgentBannerText')) $('#urgentBannerText').textContent = CFG.banner_text;
-        banner.className = 'app-urgent-banner banner-' + (CFG.banner_level || 'info');
-      } else {
-        banner.style.display = 'none';
-      }
-    }
-
-    // الدعم
-    if (CFG.support_whatsapp && $('#supportWaLink')) {
-      const cleanWa = String(CFG.support_whatsapp).replace(/[^\d+]/g, '');
-      $('#supportWaLink').href = `https://wa.me/${cleanWa.replace('+', '')}?text=${encodeURIComponent('السلام عليكم، استفسار بخصوص انتخابات جمعية الحاسوب')}`;
-      if ($('#supportWaText')) $('#supportWaText').textContent = CFG.support_whatsapp;
-    }
-    if (CFG.support_email && $('#supportMailLink')) {
-      $('#supportMailLink').href = `mailto:${CFG.support_email}`;
-      if ($('#supportMailText')) $('#supportMailText').textContent = CFG.support_email;
-    }
-
-    updateDynamicVoteRulesUI();
-    renderCandidateChips();
-
-    // بوابة الترشيح غير الإتلافية
-    const nomNotice = $('#nominateLockedNotice');
-    const nomForm = $('#nominateForm');
-    const nomSuccess = $('#nominateSuccessContainer');
-    const isNomSuccessOpen = nomSuccess && nomSuccess.style.display === 'block';
-    if (nomNotice && nomForm && !isNomSuccessOpen) {
-      if (!CFG.nominations_open) {
-        nomNotice.style.display = 'block';
-        nomForm.style.display = 'none';
-      } else {
-        nomNotice.style.display = 'none';
-        nomForm.style.display = '';
-      }
-    }
-
-    syncVoteGateState();
-
-    loadResults();
-    startCountdown(CFG.voting_deadline);
-    checkVoteBtn();
+    const data = await api('/api/config');
+    applyConfigObject(data);
   } catch (err) {
     console.warn('loadConfig fallback:', err);
   }
@@ -375,6 +427,8 @@ function syncVoteGateState() {
   const voteNotice = $('#voteLockedNotice');
   const voteWizard = $('#voteWizard');
   const voteSucc = $('#voteSuccessContainer');
+  const voteTitle = $('#voteLockedTitle');
+  const voteMsg = $('#voteLockedMsg');
   const localVoted = getLocalVoted();
   if (localVoted && localVoted.receipt) {
     if (voteNotice) voteNotice.style.display = 'none';
@@ -387,6 +441,15 @@ function syncVoteGateState() {
     if (CFG.voting_open === false) {
       voteNotice.style.display = 'block';
       voteWizard.style.display = 'none';
+      if (voteTitle && voteMsg) {
+        if (CFG.deadline_passed) {
+          voteTitle.textContent = 'انتهى الموعد الرسمي للاقتراع';
+          voteMsg.textContent = 'انتهت المهلة المحددة للاقتراع وأُغلق الصندوق تلقائياً.';
+        } else {
+          voteTitle.textContent = 'الاقتراع مغلق حالياً';
+          voteMsg.textContent = 'سيُفتح الاقتراع في موعده المعتمد من إدارة الجمعية.';
+        }
+      }
     } else {
       voteNotice.style.display = 'none';
       voteWizard.style.display = '';
@@ -395,25 +458,32 @@ function syncVoteGateState() {
 }
 
 $('#dismissBanner')?.addEventListener('click', () => {
-  if ($('#urgentBanner')) $('#urgentBanner').style.display = 'none';
+  const b = $('#urgentBanner');
+  if (b) {
+    try { if (b.dataset.sig) sessionStorage.setItem('csa_banner_dismissed', b.dataset.sig); } catch {}
+    b.style.display = 'none';
+  }
 });
 
 /* ---------------- الإحصاءات العامة ---------------- */
 let PUBLIC_STATS = { candidates: 0, votes: 0, byBatch: [], results_public: false };
+function applyStatsObject(s) {
+  PUBLIC_STATS = s || { candidates: 0, votes: 0, byBatch: [], results_public: false };
+  if ($('#stCands')) $('#stCands').textContent = PUBLIC_STATS.candidates;
+  if ($('#stVotes')) {
+    if (PUBLIC_STATS.results_public) {
+      $('#stVotes').textContent = PUBLIC_STATS.votes;
+      if ($('#stVotesLabel')) $('#stVotesLabel').textContent = 'صوت أمانة مسجّل';
+    } else {
+      $('#stVotes').textContent = 'سجل مشفّر';
+      if ($('#stVotesLabel')) $('#stVotesLabel').textContent = 'اقتراع مؤمّن';
+    }
+  }
+  $('#ph-rev')?.classList.toggle('on', !!(PUBLIC_STATS.candidates > 0 || CFG.nominations_open || CFG.voting_open || CFG.results_public));
+}
 async function loadStats() {
   try {
-    const s = await api('/api/public-stats');
-    PUBLIC_STATS = s;
-    if ($('#stCands')) $('#stCands').textContent = s.candidates;
-    if ($('#stVotes')) {
-      if (s.results_public) {
-        $('#stVotes').textContent = s.votes;
-        if ($('#stVotesLabel')) $('#stVotesLabel').textContent = 'صوت أمانة مسجّل';
-      } else {
-        $('#stVotes').textContent = 'سجل مشفّر';
-        if ($('#stVotesLabel')) $('#stVotesLabel').textContent = 'اقتراع مؤمّن';
-      }
-    }
+    applyStatsObject(await api('/api/public-stats'));
   } catch {}
 }
 
@@ -422,45 +492,65 @@ async function loadStats() {
    ============================================================ */
 let CANDIDATES = [];
 let candBatch = 'all';
+let candDept = 'all';
 let candQuery = '';
 let candSort = 'newest';
+let candLimit = 12;
 let COMPARE_IDS = [];
+let deepLinkHandled = false;
 
 function renderCandidateChips() {
   const box = $('#candChips');
   if (!box) return;
-  const cfgBatches = allowedBatchesList();
+  const cfgBatches = allowedBatchesList().filter(b => b !== '*' && b !== 'ALL');
   const candBatches = [...new Set(CANDIDATES.map(c => c.batch).filter(Boolean))];
-  const allBatches = [...new Set([...cfgBatches, ...candBatches])].sort();
+  const allBatches = [...new Set([...candBatches, ...cfgBatches])].sort();
 
   let html = `<button class="chip-btn ${candBatch === 'all' ? 'on' : ''}" data-batch="all">الكل (${CANDIDATES.length})</button>`;
   allBatches.forEach(b => {
     const count = CANDIDATES.filter(c => c.batch === b).length;
-    html += `<button class="chip-btn ${candBatch === b ? 'on' : ''}" data-batch="${esc(b)}">${esc(b)}${count > 0 ? ` (${count})` : ''}</button>`;
+    if (count > 0 || cfgBatches.length <= 8) {
+      html += `<button class="chip-btn ${candBatch === b ? 'on' : ''}" data-batch="${esc(b)}">${esc(b)}${count > 0 ? ` (${count})` : ''}</button>`;
+    }
   });
   box.innerHTML = html;
+
+  const deptSel = $('#candDeptFilter');
+  if (deptSel) {
+    const depts = [...new Set(CANDIDATES.map(c => (c.department || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ar'));
+    const curVal = deptSel.value || 'all';
+    deptSel.innerHTML = `<option value="all">جميع التخصصات (${depts.length})</option>` +
+      depts.map(d => `<option value="${esc(d)}">${esc(d)}</option>`).join('');
+    if ([...deptSel.options].some(o => o.value === curVal)) deptSel.value = curVal;
+    else { deptSel.value = 'all'; candDept = 'all'; }
+  }
+}
+
+function applyCandidatesObject(list) {
+  CANDIDATES = Array.isArray(list) ? list : [];
+  COMPARE_IDS = COMPARE_IDS.filter(id => CANDIDATES.some(c => c.id === id));
+  updateCompareDock();
+  renderCandidateChips();
+  renderCandidateGrid();
+  renderPicks();
+  if (wizStep === 3 && !pickedCandidate()) {
+    goVoteStep(2);
+    toast('تم تحديث قائمة المرشحين، يرجى إعادة تأكيد اختيارك', 'ok');
+  }
+  if (!deepLinkHandled) {
+    const deep = new URLSearchParams(location.search).get('c');
+    if (deep) {
+      const c = CANDIDATES.find(x => String(x.id) === String(deep));
+      if (c) { deepLinkHandled = true; setTimeout(() => openModal(c.id), 350); }
+    }
+  }
 }
 
 async function loadCandidates() {
   const grid = $('#candGrid');
   try {
     const data = await api('/api/candidates');
-    CANDIDATES = data.candidates || [];
-    COMPARE_IDS = COMPARE_IDS.filter(id => CANDIDATES.some(c => c.id === id));
-    updateCompareDock();
-    renderCandidateChips();
-    renderCandidateGrid();
-    renderPicks();
-    if (wizStep === 3 && !pickedCandidate()) {
-      goVoteStep(2);
-      toast('تم تحديث قائمة المرشحين، يرجى إعادة تأكيد اختيارك', 'ok');
-    }
-
-    const deep = new URLSearchParams(location.search).get('c');
-    if (deep) {
-      const c = CANDIDATES.find(x => String(x.id) === String(deep));
-      if (c) setTimeout(() => openModal(c.id), 350);
-    }
+    applyCandidatesObject(data.candidates || []);
   } catch (e) {
     if (grid) grid.innerHTML = `<div class="empty"><b>تعذّر تحميل المرشحين</b>${esc(e.message)}</div>`;
   }
@@ -469,6 +559,7 @@ async function loadCandidates() {
 function filteredCandidates() {
   const list = CANDIDATES.filter(c => {
     if (candBatch !== 'all' && c.batch !== candBatch) return false;
+    if (candDept !== 'all' && (c.department || '').trim() !== candDept) return false;
     if (!candQuery) return true;
     const q = candQuery.toLowerCase();
     return (c.name || '').toLowerCase().includes(q) ||
@@ -478,70 +569,117 @@ function filteredCandidates() {
   });
   if (candSort === 'oldest') return list.slice().reverse();
   if (candSort === 'name') return list.slice().sort((a, b) => (a.name || '').localeCompare(b.name || '', 'ar'));
-  if (candSort === 'batch') return list.slice().sort((a, b) => (a.batch || '').localeCompare(b.batch || ''));
+  if (candSort === 'batch') return list.slice().sort((a, b) => (a.batch || '').localeCompare(b.batch || '') || (a.name || '').localeCompare(b.name || '', 'ar'));
   return list;
+}
+
+function renderCandCard(c) {
+  const inCmp = COMPARE_IDS.includes(c.id);
+  return `
+  <article class="cand reveal in">
+    <div class="cand-top">
+      <span class="cand-verified">✓ معتمد بالقسم</span>
+      <div class="cand-avatar">${esc((c.name || '?').trim().charAt(0))}</div>
+      <span class="cand-batch">${esc(c.batch)}</span>
+    </div>
+    <div class="cand-body">
+      <h3>${esc(c.name)}</h3>
+      <div class="cand-meta">
+        <span>🎓 ${esc(c.university_id)}</span>
+        ${c.department ? `<span>💻 ${esc(c.department)}</span>` : ''}
+      </div>
+      ${c.motto ? `<div class="cand-motto">«${esc(c.motto)}»</div>` : ''}
+      <div class="cand-item">
+        <b>المؤهلات العلمية</b>
+        ${esc((c.qualifications || '').slice(0, 110))}${(c.qualifications || '').length > 110 ? '…' : ''}
+      </div>
+      <div class="cand-item">
+        <b>الخبرات والأنشطة</b>
+        ${esc((c.experience || '').slice(0, 110))}${(c.experience || '').length > 110 ? '…' : ''}
+      </div>
+      <div class="cand-actions">
+        <button type="button" class="btn btn-ghost btn-sm" data-detail="${c.id}">الملف والرؤية</button>
+        <button type="button" class="btn btn-primary btn-sm" data-vote="${c.id}">صوّت له</button>
+        <button type="button" class="icon-btn cand-cmp-btn ${inCmp ? 'on' : ''}" data-cmp="${c.id}" title="${inCmp ? 'إزالة من المقارنة' : 'إضافة للمقارنة'}" aria-label="إضافة للمقارنة">
+          <svg viewBox="0 0 24 24"><path d="M16 3h5v5"/><path d="M8 3H3v5"/><path d="M12 22v-8.3a4 4 0 0 0-1.17-2.83L3 3"/><path d="m15 9 6-6"/></svg>
+        </button>
+        <button type="button" class="icon-btn" data-share="${c.id}" title="مشاركة" aria-label="مشاركة ملف المرشح">
+          <svg viewBox="0 0 24 24"><circle cx="18" cy="5" r="2.6"/><circle cx="6" cy="12" r="2.6"/><circle cx="18" cy="19" r="2.6"/><path d="m8.3 10.8 7.4-4.3M8.3 13.2l7.4 4.3"/></svg>
+        </button>
+      </div>
+    </div>
+  </article>`;
 }
 
 function renderCandidateGrid() {
   const grid = $('#candGrid');
+  const pag = $('#candPagination');
   if (!grid) return;
   const list = filteredCandidates();
   if (!CANDIDATES.length) {
     grid.innerHTML = `<div class="empty" style="grid-column:1/-1"><b>لا يوجد مرشحون معتمدون حتى الآن</b>
       كن أول من يترشّح لرئاسة الجمعية بكفاءتك — <a href="#nominate" style="color:var(--brand);font-weight:800">أترشّح الآن</a></div>`;
+    if (pag) pag.innerHTML = '';
     return;
   }
   if (!list.length) {
-    grid.innerHTML = `<div class="empty" style="grid-column:1/-1"><b>لا نتائج مطابقة للبحث</b>جرّب اسماً أو دفعة أخرى.</div>`;
+    grid.innerHTML = `<div class="empty" style="grid-column:1/-1"><b>لا نتائج مطابقة للبحث أو التصفية</b>جرّب اختيار دفعة أخرى أو مسح نص البحث.</div>`;
+    if (pag) pag.innerHTML = '';
     return;
   }
-  grid.innerHTML = list.map(c => {
-    const inCmp = COMPARE_IDS.includes(c.id);
-    return `
-    <article class="cand reveal in">
-      <div class="cand-top">
-        <span class="cand-verified">✓ معتمد بالقسم</span>
-        <div class="cand-avatar">${esc((c.name || '?').trim().charAt(0))}</div>
-        <span class="cand-batch">${esc(c.batch)}</span>
-      </div>
-      <div class="cand-body">
-        <h3>${esc(c.name)}</h3>
-        <div class="cand-meta">
-          <span>🎓 ${esc(c.university_id)}</span>
-          ${c.department ? `<span>💻 ${esc(c.department)}</span>` : ''}
+
+  const visible = list.slice(0, candLimit);
+  const distinctBatches = [...new Set(visible.map(c => c.batch))];
+  const shouldGroup = candSort === 'batch' || (candBatch === 'all' && distinctBatches.length > 1 && visible.length >= 6);
+
+  if (shouldGroup) {
+    const groups = new Map();
+    for (const c of visible) {
+      const b = c.batch || 'أخرى';
+      if (!groups.has(b)) groups.set(b, []);
+      groups.get(b).push(c);
+    }
+    const sortedKeys = [...groups.keys()].sort();
+    grid.innerHTML = sortedKeys.map(b => {
+      const items = groups.get(b);
+      const totalInBatch = list.filter(x => (x.batch || 'أخرى') === b).length;
+      return `
+        <div class="cand-batch-heading">
+          <h4>🎓 مرشحو دفعة ${esc(b)}</h4>
+          <span>${totalInBatch} ${totalInBatch === 1 ? 'مرشح' : 'مرشحين'}</span>
         </div>
-        ${c.motto ? `<div class="cand-motto">«${esc(c.motto)}»</div>` : ''}
-        <div class="cand-item">
-          <b>المؤهلات العلمية</b>
-          ${esc((c.qualifications || '').slice(0, 110))}${(c.qualifications || '').length > 110 ? '…' : ''}
-        </div>
-        <div class="cand-item">
-          <b>الخبرات والأنشطة</b>
-          ${esc((c.experience || '').slice(0, 110))}${(c.experience || '').length > 110 ? '…' : ''}
-        </div>
-        <div class="cand-actions">
-          <button type="button" class="btn btn-ghost btn-sm" data-detail="${c.id}">الملف والرؤية</button>
-          <button type="button" class="btn btn-primary btn-sm" data-vote="${c.id}">صوّت له</button>
-          <button type="button" class="icon-btn cand-cmp-btn ${inCmp ? 'on' : ''}" data-cmp="${c.id}" title="${inCmp ? 'إزالة من المقارنة' : 'إضافة للمقارنة'}" aria-label="إضافة للمقارنة">
-            <svg viewBox="0 0 24 24"><path d="M16 3h5v5"/><path d="M8 3H3v5"/><path d="M12 22v-8.3a4 4 0 0 0-1.17-2.83L3 3"/><path d="m15 9 6-6"/></svg>
-          </button>
-          <button type="button" class="icon-btn" data-share="${c.id}" title="مشاركة" aria-label="مشاركة ملف المرشح">
-            <svg viewBox="0 0 24 24"><circle cx="18" cy="5" r="2.6"/><circle cx="6" cy="12" r="2.6"/><circle cx="18" cy="19" r="2.6"/><path d="m8.3 10.8 7.4-4.3M8.3 13.2l7.4 4.3"/></svg>
-          </button>
-        </div>
-      </div>
-    </article>`;
-  }).join('');
+        ${items.map(renderCandCard).join('')}`;
+    }).join('');
+  } else {
+    grid.innerHTML = visible.map(renderCandCard).join('');
+  }
+
+  if (pag) {
+    if (list.length > visible.length) {
+      pag.innerHTML = `
+        <span class="hint">يعرض ${visible.length} من أصل ${list.length} مرشحاً</span>
+        <button type="button" class="btn btn-ghost btn-sm" id="candShowMoreBtn">عرض المزيد (+12)</button>
+        <button type="button" class="btn btn-ghost btn-sm" id="candShowAllBtn">عرض الكل (${list.length})</button>`;
+      $('#candShowMoreBtn')?.addEventListener('click', () => { candLimit += 12; renderCandidateGrid(); });
+      $('#candShowAllBtn')?.addEventListener('click', () => { candLimit = list.length + 100; renderCandidateGrid(); });
+    } else if (list.length > 12) {
+      pag.innerHTML = `<span class="hint">يُعرض جميع المرشحين المطابقين (${list.length})</span>`;
+    } else {
+      pag.innerHTML = '';
+    }
+  }
 }
 
-$('#candSearch')?.addEventListener('input', e => { candQuery = e.target.value.trim(); renderCandidateGrid(); });
-$('#candSort')?.addEventListener('change', e => { candSort = e.target.value; renderCandidateGrid(); });
+$('#candSearch')?.addEventListener('input', e => { candQuery = e.target.value.trim(); candLimit = 12; renderCandidateGrid(); });
+$('#candDeptFilter')?.addEventListener('change', e => { candDept = e.target.value; candLimit = 12; renderCandidateGrid(); });
+$('#candSort')?.addEventListener('change', e => { candSort = e.target.value; candLimit = 12; renderCandidateGrid(); });
 $('#candChips')?.addEventListener('click', e => {
   const b = e.target.closest('.chip-btn');
   if (!b) return;
   $$('#candChips .chip-btn').forEach(x => x.classList.remove('on'));
   b.classList.add('on');
   candBatch = b.dataset.batch;
+  candLimit = 12;
   renderCandidateGrid();
 });
 
@@ -647,9 +785,11 @@ $('#candGrid')?.addEventListener('click', e => {
 
 async function shareCandidate(c) {
   const url = `${location.origin}/?c=${c.id}`;
-  const text = `مرشح رئاسة جمعية الحاسوب – جامعة إفريقيا العالمية: ${c.name} (${c.batch})${c.department ? ' · ' + c.department : ''}`;
+  const assocName = CFG.association_name || 'جمعية الحاسوب';
+  const univName = CFG.university_name || 'IUA';
+  const text = `مرشح رئاسة ${assocName} – ${univName}: ${c.name} (${c.batch})${c.department ? ' · ' + c.department : ''}`;
   if (navigator.share) {
-    try { await navigator.share({ title: 'جمعية الحاسوب – IUA', text, url }); return; } catch {}
+    try { await navigator.share({ title: `${assocName} – ${univName}`, text, url }); return; } catch {}
   }
   try {
     await navigator.clipboard.writeText(url);
@@ -878,16 +1018,59 @@ function bindIdField(inputId, badgeId, pillId, mode) {
 bindIdField('nomId', 'nomIdBadge', 'nomEligPill', 'nom');
 bindIdField('voteId', 'voteIdBadge', 'voteEligPill', 'vote');
 
-/* قائمة اختيار المرشح داخل الخطوة 2 */
+/* قائمة اختيار المرشح داخل الخطوة 2 مع دعم الفرز بالدفعة والتجميع */
+let pickBatchFilter = 'all';
+let pickSearchQuery = '';
+
+function renderPickBatchChips() {
+  const wrap = $('#pickBatchChips');
+  if (!wrap) return;
+  const batches = [...new Set(CANDIDATES.map(c => c.batch).filter(Boolean))].sort();
+  if (batches.length <= 1) {
+    wrap.innerHTML = '';
+    return;
+  }
+  let html = `<button type="button" class="chip-btn ${pickBatchFilter === 'all' ? 'on' : ''}" data-pbatch="all">الكل (${CANDIDATES.length})</button>`;
+  for (const b of batches) {
+    const cnt = CANDIDATES.filter(c => c.batch === b).length;
+    html += `<button type="button" class="chip-btn ${pickBatchFilter === b ? 'on' : ''}" data-pbatch="${esc(b)}">${esc(b)} (${cnt})</button>`;
+  }
+  wrap.innerHTML = html;
+}
+
+$('#pickBatchChips')?.addEventListener('click', e => {
+  const b = e.target.closest('.chip-btn');
+  if (!b) return;
+  pickBatchFilter = b.dataset.pbatch;
+  renderPickBatchChips();
+  renderPicks();
+});
+
 function renderPicks() {
   const box = $('#pickList');
   if (!box) return;
+  renderPickBatchChips();
   if (!CANDIDATES.length) {
     box.innerHTML = `<div class="empty"><b>لا يوجد مرشحون معتمدون بعد</b>ستظهر القائمة فور اعتماد الترشيحات</div>`;
     return;
   }
   const prevSel = $('#pickList input:checked')?.value;
-  box.innerHTML = CANDIDATES.map(c => {
+  const q = pickSearchQuery.toLowerCase();
+  const visible = CANDIDATES.filter(c => {
+    if (pickBatchFilter !== 'all' && c.batch !== pickBatchFilter) return false;
+    if (!q) return true;
+    return (c.name || '').toLowerCase().includes(q) ||
+      (c.batch || '').toLowerCase().includes(q) ||
+      (c.department || '').toLowerCase().includes(q) ||
+      (c.motto || '').toLowerCase().includes(q);
+  });
+
+  if (!visible.length) {
+    box.innerHTML = `<div class="empty"><b>لا يوجد مرشحون مطابقون</b>اختر دفعة أخرى أو امسح كلمة البحث.</div>`;
+    return;
+  }
+
+  const renderPickItem = c => {
     const sel = String(prevSel) === String(c.id);
     return `
     <label class="pick ${sel ? 'sel' : ''}" data-pick="${c.id}">
@@ -900,7 +1083,24 @@ function renderPicks() {
       <span class="pick-badge">${esc(c.batch)}${c.department ? ' · ' + esc(c.department) : ''}</span>
       <button type="button" class="pick-info-btn" data-pickinfo="${c.id}" title="عرض الملف والرؤية">السيرة</button>
     </label>`;
-  }).join('');
+  };
+
+  const groups = new Map();
+  for (const c of visible) {
+    const b = c.batch || 'أخرى';
+    if (!groups.has(b)) groups.set(b, []);
+    groups.get(b).push(c);
+  }
+  const sortedBatches = [...groups.keys()].sort();
+  if (sortedBatches.length > 1) {
+    box.innerHTML = sortedBatches.map(b => {
+      const items = groups.get(b);
+      return `<div class="pick-group-label"><span>دفعة ${esc(b)}</span><span>${items.length} ${items.length === 1 ? 'مرشح' : 'مرشحين'}</span></div>` +
+        items.map(renderPickItem).join('');
+    }).join('');
+  } else {
+    box.innerHTML = visible.map(renderPickItem).join('');
+  }
 
   $$('#pickList .pick').forEach(p => p.addEventListener('change', () => {
     $$('#pickList .pick').forEach(x => x.classList.remove('sel'));
@@ -943,10 +1143,8 @@ document.addEventListener('change', e => {
 $('#voteReason')?.addEventListener('input', checkVoteBtn);
 
 $('#pickSearch')?.addEventListener('input', e => {
-  const q = e.target.value.trim().toLowerCase();
-  $$('#pickList .pick').forEach(p => {
-    p.style.display = !q || p.textContent.toLowerCase().includes(q) ? '' : 'none';
-  });
+  pickSearchQuery = e.target.value.trim();
+  renderPicks();
 });
 
 /* ---------------- مودال التأكيد النهائي ---------------- */
@@ -1072,7 +1270,7 @@ function renderVotedState(voterData) {
       <div class="confirm-actions-row">
         <button type="button" class="btn btn-primary btn-sm" id="printVoteCertBtn">🖨️ طباعة الشهادة الرسمية (A4)</button>
         <a href="#verify" class="btn btn-ghost btn-sm">تدقيق الإيصال</a>
-        <a href="#candidates" class="btn btn-ghost btn-sm">دليل المرشحين</a>
+        <button type="button" class="btn btn-ghost btn-sm" id="switchVoterBtn">تصويت لطالب آخر بهذا الجهاز</button>
       </div>
     </div>`;
 
@@ -1080,6 +1278,17 @@ function renderVotedState(voterData) {
     try { await navigator.clipboard.writeText(code); toast('تم نسخ رمز الإيصال بنجاح', 'ok'); } catch {}
   });
   $('#printVoteCertBtn')?.addEventListener('click', () => window.printCertifiedBallot());
+  $('#switchVoterBtn')?.addEventListener('click', () => {
+    localStorage.removeItem('csa_voted_user');
+    voteConfirmed = false;
+    $('#voteForm')?.reset();
+    if ($('#voteEligPill')) $('#voteEligPill').className = 'elig-pill';
+    updateIdBadge('voteId', 'voteIdBadge');
+    renderPicks();
+    goVoteStep(1);
+    syncVoteGateState();
+    toast('جاهز لاقتراع طالب آخر — كل رقم جامعي مسموح له بصوت واحد فقط', 'ok');
+  });
 }
 
 $('#voteForm')?.addEventListener('submit', async e => {
@@ -1267,11 +1476,15 @@ $('#nominateForm')?.addEventListener('submit', async e => {
 });
 
 /* ============================================================
-   إعلان النتائج ومنصة التتويج
+   إعلان النتائج ومنصة التتويج (مع تصفية حسب الدفعة/السنة للعدد الكبير)
    ============================================================ */
-async function loadResults() {
+let lastResultsObj = null;
+let resBatchFilter = 'all';
+
+function renderResultsData(results) {
   const box = $('#resultsBox');
   if (!box) return;
+  lastResultsObj = results;
 
   if (!CFG.results_public) {
     box.innerHTML = `
@@ -1283,57 +1496,86 @@ async function loadResults() {
     return;
   }
 
+  if (!results || !results.candidates.length) {
+    box.innerHTML = `<div class="res-locked"><div class="big">⏳</div>
+      <b>النتائج الرسمية مفتوحة — لا توجد أصوات أو مرشحون معتمدون بعد</b>
+      <p style="margin-top:8px;line-height:1.8">ستظهر أشرطة التصويت ومنصة التتويج مباشرة فور اعتماد مرشحين وتسجيل الأصوات.</p></div>`;
+    return;
+  }
+
+  const candBatches = [...new Set(results.candidates.map(c => c.batch).filter(Boolean))].sort();
+  if (resBatchFilter !== 'all' && !candBatches.includes(resBatchFilter)) resBatchFilter = 'all';
+  const shown = resBatchFilter === 'all'
+    ? results.candidates
+    : results.candidates.filter(c => c.batch === resBatchFilter);
+
+  const max = Math.max(...shown.map(c => c.votes), 1);
+  const top = shown.slice(0, 3);
+  const podOrder = ['pod-1', 'pod-2', 'pod-3'];
+  const podium = top.map((c, i) => `
+    <div class="pod ${podOrder[i]}">
+      ${i === 0 ? '<span class="crown">👑</span>' : ''}
+      <div class="avatar">${esc((c.name || '?').trim().charAt(0))}</div>
+      <b>${esc(c.name)}</b>
+      <span>${esc(c.batch)}${c.department ? ' · ' + esc(c.department) : ''}</span>
+      <div class="votes">${c.votes}</div>
+      <div class="pct">${c.percent}%</div>
+    </div>`).join('');
+
+  const batchFilterHtml = candBatches.length > 1 ? `
+    <div class="res-filter-bar" id="resBatchChips">
+      <button type="button" class="chip-btn ${resBatchFilter === 'all' ? 'on' : ''}" data-rb="all">الترتيب العام (${results.candidates.length})</button>
+      ${candBatches.map(b => {
+        const cnt = results.candidates.filter(c => c.batch === b).length;
+        return `<button type="button" class="chip-btn ${resBatchFilter === b ? 'on' : ''}" data-rb="${esc(b)}">${esc(b)} (${cnt})</button>`;
+      }).join('')}
+    </div>` : '';
+
+  box.innerHTML = `
+    <div class="res-total">
+      <b>${results.total}</b><span>إجمالي الأصوات المسجّلة بأمانة</span>
+      <div class="batch-chips">
+        ${results.byBatch.map(b => `<span class="chip">${esc(b.batch)} · ${b.votes} صوت</span>`).join('')}
+      </div>
+    </div>
+    ${batchFilterHtml}
+    <div class="podium">${podium}</div>
+    <div class="res-list">
+      ${shown.map((c, idx) => `
+        <div class="res-row">
+          <div class="res-rank">${resBatchFilter === 'all' ? c.rank : (idx + 1)}</div>
+          <div class="res-info">
+            <b>${esc(c.name)}</b>
+            <span>${esc(c.batch)}${c.department ? ' · ' + esc(c.department) : ''}</span>
+            <div class="bar"><i style="width:0%" data-w="${Math.round(c.votes / max * 100)}"></i></div>
+          </div>
+          <div class="res-val"><b>${c.votes}</b><span>${c.percent}%</span></div>
+        </div>`).join('')}
+    </div>
+    <div class="res-updated">آخر تحديث مباشر: ${new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' })}</div>`;
+
+  $('#resBatchChips')?.addEventListener('click', e => {
+    const b = e.target.closest('[data-rb]');
+    if (!b) return;
+    resBatchFilter = b.dataset.rb;
+    renderResultsData(lastResultsObj);
+  });
+
+  requestAnimationFrame(() => setTimeout(() => {
+    $$('.bar i', box).forEach(b => { b.style.width = b.dataset.w + '%'; });
+  }, 120));
+}
+
+async function loadResults() {
+  if (!CFG.results_public) {
+    renderResultsData(null);
+    return;
+  }
   try {
     const { results } = await api('/api/results');
-    if (!results || !results.candidates.length) {
-      box.innerHTML = `<div class="res-locked"><div class="big">⏳</div>
-        <b>لا توجد نتائج مسجّلة بعد</b>ستظهر النتائج فور تسجيل أول أصوات واعتماد المرشحين.</div>`;
-      return;
-    }
-    const max = Math.max(...results.candidates.map(c => c.votes), 1);
-    const top = results.candidates.slice(0, 3);
-    const rest = results.candidates;
-    const podOrder = ['pod-2', 'pod-1', 'pod-3'];
-    const podium = top.map((c, i) => `
-      <div class="pod ${podOrder[i]}">
-        ${i === 0 ? '<span class="crown">👑</span>' : ''}
-        <div class="avatar">${esc((c.name || '?').trim().charAt(0))}</div>
-        <b>${esc(c.name)}</b>
-        <span>${esc(c.batch)}${c.department ? ' · ' + esc(c.department) : ''}</span>
-        <div class="votes">${c.votes}</div>
-        <div class="pct">${c.percent}%</div>
-      </div>`).join('');
-    box.innerHTML = `
-      <div class="res-total">
-        <b>${results.total}</b><span>إجمالي الأصوات المسجّلة بأمانة</span>
-        <div class="batch-chips">
-          ${results.byBatch.map(b => `<span class="chip">${esc(b.batch)} · ${b.votes} صوت</span>`).join('')}
-        </div>
-      </div>
-      <div class="podium">${podium}</div>
-      <div class="res-list">
-        ${rest.map(c => `
-          <div class="res-row">
-            <div class="res-rank">${c.rank}</div>
-            <div class="res-info">
-              <b>${esc(c.name)}</b>
-              <span>${esc(c.batch)}${c.department ? ' · ' + esc(c.department) : ''}</span>
-              <div class="bar"><i style="width:0%" data-w="${Math.round(c.votes / max * 100)}"></i></div>
-            </div>
-            <div class="res-val"><b>${c.votes}</b><span>${c.percent}%</span></div>
-          </div>`).join('')}
-      </div>
-      <div class="res-updated">آخر تحديث مباشر: ${new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' })}</div>`;
-    requestAnimationFrame(() => setTimeout(() => {
-      $$('.bar i', box).forEach(b => b.style.width = b.dataset.w + '%');
-    }, 120));
+    renderResultsData(results);
   } catch {
-    box.innerHTML = `
-      <div class="res-locked">
-        <div class="big">🔒</div>
-        <b>النتائج الرسمية قيد الحصر والفرز</b>
-        <p style="margin-top:8px;line-height:1.8">ستُتاح منصة النتائج ونسب الاقتراع وتتويج الرئيس القادم فور اعتمادها وإعلانها رسمياً من رئاسة الجمعية بعد اكتمال الفرز.</p>
-      </div>`;
+    renderResultsData(null);
   }
 }
 
@@ -1545,10 +1787,23 @@ async function verifyLocalVoteIfPresent() {
   }
 }
 
+async function loadBootstrap() {
+  try {
+    const b = await api('/api/bootstrap');
+    if (b.stats) applyStatsObject(b.stats);
+    if (b.config) applyConfigObject(b.config, { skipResultsReload: true });
+    if (b.candidates) applyCandidatesObject(b.candidates);
+    renderResultsData(b.results || null);
+    return b;
+  } catch {
+    await loadConfig();
+    await Promise.all([loadStats(), loadCandidates()]);
+  }
+}
+
 (function boot() {
   verifyLocalVoteIfPresent();
-
-  loadConfig().then(() => {
+  loadBootstrap().then(() => {
     const urlVerify = new URLSearchParams(location.search).get('verify');
     if (urlVerify && $('#verifyInput')) {
       $('#verifyInput').value = urlVerify.trim().toUpperCase();
@@ -1558,17 +1813,11 @@ async function verifyLocalVoteIfPresent() {
       }, 300);
     }
   });
-  loadCandidates();
-  loadStats();
-  loadResults();
 })();
 
 function syncAllLive() {
   verifyLocalVoteIfPresent();
-  loadConfig();
-  loadCandidates();
-  loadStats();
-  loadResults();
+  loadBootstrap();
 }
 
 try {
@@ -1584,4 +1833,4 @@ window.addEventListener('storage', (e) => {
 
 window.addEventListener('focus', syncAllLive);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) syncAllLive(); });
-setInterval(() => { if (!document.hidden) { loadConfig(); loadStats(); } }, 25000);
+setInterval(() => { if (!document.hidden) loadBootstrap(); }, 45000);
