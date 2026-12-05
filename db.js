@@ -466,23 +466,63 @@ function createBlobDriver() {
     }
   }
 
+  function isNotFoundError(err) {
+    const name = String(err && err.name ? err.name : '');
+    const msg = String(err && err.message ? err.message : '');
+    return name === 'BlobNotFoundError' || /not\s*exist|not\s*found/i.test(msg);
+  }
+
   function isConflictError(err) {
     const name = String(err && err.name ? err.name : '');
     const msg = String(err && err.message ? err.message : '');
-    return name === 'BlobPreconditionFailedError' || /precondition|already exist|overwrite/i.test(msg);
+    return name === 'BlobPreconditionFailedError' || /precondition|already exist|overwrite|concurrent/i.test(msg);
+  }
+
+  function cleanHeaderEtag(etag) {
+    return String(etag || '').trim().replace(/^W\//i, '').replace(/^"+|"+$/g, '');
+  }
+
+  async function safeHead(target) {
+    if (typeof blob.head !== 'function' || !target) return null;
+    try {
+      return await blob.head(target);
+    } catch (err) {
+      if (isNotFoundError(err)) return null;
+      throw err;
+    }
+  }
+
+  async function readForMutation(pathname, fallbackFactory) {
+    const metaBefore = await safeHead(pathname);
+    const res = await blob.get(pathname, { access: 'private', useCache: false });
+    if (!res || res.statusCode !== 200 || !res.stream) {
+      return { exists: false, etag: null, data: fallbackFactory() };
+    }
+    const raw = await new Response(res.stream).text();
+    const parsed = raw ? JSON.parse(raw) : fallbackFactory();
+    const metaAfter = await safeHead((res.blob && res.blob.url) || pathname);
+    if (metaBefore && metaAfter && metaBefore.etag !== metaAfter.etag) {
+      const conflict = new Error('Concurrent modification detected during read');
+      conflict.name = 'BlobPreconditionFailedError';
+      throw conflict;
+    }
+    const canonicalEtag = (metaAfter && metaAfter.etag)
+      || (metaBefore && metaBefore.etag)
+      || cleanHeaderEtag(res.blob && res.blob.etag);
+    return { exists: true, etag: canonicalEtag, data: parsed };
   }
 
   async function mutateJson(pathname, fallbackFactory, mutatorFn) {
     const maxAttempts = 10;
     for (let attempt = 0; attempt < maxAttempts; attempt++) {
-      const cur = await readJson(pathname, fallbackFactory);
-      const outcome = await mutatorFn(structuredClone(cur.data), cur.exists);
-      if (!outcome || !outcome.changed) return outcome ? outcome.result : undefined;
-
       try {
+        const cur = await readForMutation(pathname, fallbackFactory);
+        const outcome = await mutatorFn(structuredClone(cur.data), cur.exists);
+        if (!outcome || !outcome.changed) return outcome ? outcome.result : undefined;
+
         const opts = cur.exists && cur.etag
-          ? { access: 'private', contentType: 'application/json', cacheControlMaxAge: 60, allowOverwrite: true, ifMatch: cur.etag }
-          : { access: 'private', contentType: 'application/json', cacheControlMaxAge: 60, allowOverwrite: false };
+          ? { access: 'private', contentType: 'application/json', cacheControlMaxAge: 0, allowOverwrite: true, ifMatch: cur.etag }
+          : { access: 'private', contentType: 'application/json', cacheControlMaxAge: 0, allowOverwrite: false };
         await blob.put(pathname, JSON.stringify(outcome.nextData), opts);
         return outcome.result;
       } catch (err) {
@@ -527,7 +567,9 @@ function createBlobDriver() {
       let updated = null;
       await mutateJson(PATHS.settings, () => ({ ...DEFAULT_SETTINGS }), (data) => {
         const next = { ...DEFAULT_SETTINGS, ...data };
-        let changed = false;
+        delete next.support_whatsapp;
+        delete next.support_email;
+        let changed = (data && ('support_whatsapp' in data || 'support_email' in data)) || false;
         for (const [k, v] of Object.entries(patch)) {
           const strVal = String(v);
           if (next[k] !== strVal) {
@@ -773,7 +815,7 @@ function createBlobDriver() {
         await blob.put(
           guardPath,
           JSON.stringify({ uid, created_at: createdAt }),
-          { access: 'private', contentType: 'application/json', cacheControlMaxAge: 60, allowOverwrite: false }
+          { access: 'private', contentType: 'application/json', cacheControlMaxAge: 0, allowOverwrite: false }
         );
       } catch (err) {
         if (isConflictError(err)) throw new Error('UNIQUE constraint failed: votes.university_id');
